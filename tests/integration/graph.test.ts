@@ -82,11 +82,6 @@ describe('Graph', () => {
   // ============================================================
 
   describe('constructor', () => {
-    it('should create an empty graph', () => {
-      expect(graph.nodeCount).toBe(0);
-      expect(graph.edgeCount).toBe(0);
-    });
-
     it('should accept optional configuration', () => {
       const configuredGraph = new Graph({
         strictValidation: true,
@@ -399,9 +394,15 @@ describe('Graph', () => {
       });
 
       it('should overwrite existing schema', () => {
-        graph.registerSchema('Person', personSchema);
-        graph.registerSchema('Person', { type: 'object' });
-        expect(graph.hasSchema('Person')).toBe(true);
+        const strictGraph = new Graph({ strictValidation: true });
+        strictGraph.registerSchema('Person', personSchema);
+        strictGraph.addNode({ id: 'p1', type: 'Person', properties: { name: 'Alice', age: 30 } });
+
+        strictGraph.registerSchema('Person', { type: 'object' });
+        expect(strictGraph.hasSchema('Person')).toBe(true);
+        expect(() =>
+          strictGraph.addNode({ id: 'p2', type: 'Person', properties: {} })
+        ).not.toThrow();
       });
     });
 

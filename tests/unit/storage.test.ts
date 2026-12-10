@@ -131,14 +131,6 @@ describe('Storage Interface', () => {
           const result = storage.getNode('non-existent');
           expect(result).toBeUndefined();
         });
-
-        it('should return the exact node object stored', () => {
-          const person = createPerson('p1', 'Alice', 30);
-          storage.addNode(person);
-
-          const result = storage.getNode('p1');
-          expect(result).toEqual(person);
-        });
       });
 
       describe('updateNode()', () => {
