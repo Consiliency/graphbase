@@ -284,6 +284,9 @@ const _bundleBadSchema: Bundle = { version: '1.0.0', nodes: [], edges: [], schem
 
 // --- ValidationResult & ValidationErrorDetail ---
 const validResult: ValidationResult = { valid: true, errors: [] };
+const detailWithoutParams: ValidationErrorDetail = {
+  path: '/', message: "must have required property 'age'", keyword: 'required',
+};
 const invalidResult: ValidationResult = {
   valid: false,
   errors: [{ path: '/', message: "must have required property 'age'", keyword: 'required', params: { missingProperty: 'age' } }],
