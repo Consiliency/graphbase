@@ -439,17 +439,19 @@ describe('Graph Operations', () => {
   // ============================================================
 
   describe('subgraph()', () => {
-    it('should extract subgraph with specified node IDs', () => {
+    it('should extract induced subgraph with nodes, connecting edges, and properties', () => {
       const sub = subgraph(storage, ['A', 'B']);
       expect(sub.nodes).toHaveLength(2);
       expect(sub.nodes.map((n) => n.id)).toContain('A');
       expect(sub.nodes.map((n) => n.id)).toContain('B');
-    });
-
-    it('should include edges between included nodes', () => {
-      const sub = subgraph(storage, ['A', 'B']);
       expect(sub.edges).toHaveLength(1);
       expect(sub.edges[0].id).toBe('e1'); // A -> B
+
+      const nodeA = sub.nodes.find((n) => n.id === 'A');
+      expect(nodeA?.properties).toEqual({ name: 'Alice', age: 30 });
+
+      const edgeAB = sub.edges.find((e) => e.id === 'e1');
+      expect(edgeAB?.properties).toEqual({ since: 2020 });
     });
 
     it('should exclude edges to/from excluded nodes', () => {
@@ -477,15 +479,6 @@ describe('Graph Operations', () => {
       const sub = subgraph(storage, visited);
       expect(sub.nodes).toHaveLength(3); // A, B, D
       expect(sub.edges).toHaveLength(2); // e1 (A->B), e3 (A->D)
-    });
-
-    it('should preserve node and edge properties', () => {
-      const sub = subgraph(storage, ['A', 'B']);
-      const nodeA = sub.nodes.find((n) => n.id === 'A');
-      expect(nodeA?.properties).toEqual({ name: 'Alice', age: 30 });
-
-      const edgeAB = sub.edges.find((e) => e.id === 'e1');
-      expect(edgeAB?.properties).toEqual({ since: 2020 });
     });
 
     it('should handle single node with no edges', () => {

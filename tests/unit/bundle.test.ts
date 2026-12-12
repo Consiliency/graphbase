@@ -7,99 +7,29 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-  Bundle,
-  BundleMetadata,
   exportBundle,
   importBundle,
   validateBundle,
-  BundleValidationResult,
   BUNDLE_VERSION,
+  type Bundle,
+  type BundleMetadata,
 } from '../../src/bundle/index.js';
 import { MemoryStorage } from '../../src/storage/index.js';
 import { SchemaRegistry } from '../../src/schema/index.js';
-import type { Node, Edge, GraphData } from '../../src/types/index.js';
-import type { SchemaDefinition } from '../../src/schema/index.js';
 
 describe('Bundle module', () => {
-  let storage: MemoryStorage;
-  let schemaRegistry: SchemaRegistry;
-
-  beforeEach(() => {
-    storage = new MemoryStorage();
-    schemaRegistry = new SchemaRegistry();
-  });
-
-  describe('Bundle type definition', () => {
-    it('should define Bundle with version field', () => {
-      const bundle: Bundle = {
-        version: '1.0.0',
-        nodes: [],
-        edges: [],
-      };
-      expect(bundle.version).toBe('1.0.0');
-    });
-
-    it('should define Bundle with nodes and edges', () => {
-      const bundle: Bundle = {
-        version: '1.0.0',
-        nodes: [
-          { id: 'n1', type: 'Person', properties: { name: 'Alice' } },
-        ],
-        edges: [
-          { id: 'e1', type: 'KNOWS', source: 'n1', target: 'n2', properties: {} },
-        ],
-      };
-      expect(bundle.nodes).toHaveLength(1);
-      expect(bundle.edges).toHaveLength(1);
-    });
-
-    it('should define Bundle with optional schemas', () => {
-      const bundle: Bundle = {
-        version: '1.0.0',
-        nodes: [],
-        edges: [],
-        schemas: {
-          nodes: {
-            Person: {
-              type: 'object',
-              properties: { name: { type: 'string' } },
-              required: ['name'],
-            },
-          },
-          edges: {
-            KNOWS: {
-              type: 'object',
-              properties: { since: { type: 'string' } },
-            },
-          },
-        },
-      };
-      expect(bundle.schemas?.nodes?.Person).toBeDefined();
-      expect(bundle.schemas?.edges?.KNOWS).toBeDefined();
-    });
-
-    it('should define Bundle with optional metadata', () => {
-      const bundle: Bundle = {
-        version: '1.0.0',
-        nodes: [],
-        edges: [],
-        metadata: {
-          createdAt: '2025-12-30T00:00:00Z',
-          name: 'Test Bundle',
-          description: 'A test bundle',
-          custom: { author: 'Test' },
-        },
-      };
-      expect(bundle.metadata?.name).toBe('Test Bundle');
-      expect(bundle.metadata?.createdAt).toBeDefined();
-    });
-
+  describe('Bundle version constant', () => {
     it('should export BUNDLE_VERSION constant as 1.0.0', () => {
       expect(BUNDLE_VERSION).toBe('1.0.0');
     });
   });
 
   describe('exportBundle()', () => {
+    let storage: MemoryStorage;
+
+    beforeEach(() => {
+      storage = new MemoryStorage();
+    });
     it('should export empty storage as bundle with version', () => {
       const bundle = exportBundle(storage);
       expect(bundle.version).toBe('1.0.0');
@@ -140,6 +70,7 @@ describe('Bundle module', () => {
     });
 
     it('should export schemas from registry', () => {
+      const schemaRegistry = new SchemaRegistry();
       schemaRegistry.registerNodeSchema('Person', {
         type: 'object',
         properties: { name: { type: 'string' } },
@@ -217,6 +148,11 @@ describe('Bundle module', () => {
   });
 
   describe('importBundle()', () => {
+    let storage: MemoryStorage;
+
+    beforeEach(() => {
+      storage = new MemoryStorage();
+    });
     it('should import empty bundle into storage', () => {
       const bundle: Bundle = {
         version: '1.0.0',
@@ -263,6 +199,7 @@ describe('Bundle module', () => {
     });
 
     it('should import schemas into registry', () => {
+      const schemaRegistry = new SchemaRegistry();
       const bundle: Bundle = {
         version: '1.0.0',
         nodes: [],
@@ -358,6 +295,7 @@ describe('Bundle module', () => {
     });
 
     it('should return schemas imported count', () => {
+      const schemaRegistry = new SchemaRegistry();
       const bundle: Bundle = {
         version: '1.0.0',
         nodes: [],
@@ -436,40 +374,24 @@ describe('Bundle module', () => {
       expect(result.errors.some((e) => e.path.includes('edges'))).toBe(true);
     });
 
-    it('should detect node without id', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [{ type: 'Person', properties: {} }],
-        edges: [],
-      } as unknown as Bundle;
+    it.each<[string, 'id' | 'type' | 'properties', 'delete' | number | null, string, string]>([
+      ['node missing id', 'id', 'delete', 'nodes[0].id', 'Node is missing required field: id'],
+      ['node missing type', 'type', 'delete', 'nodes[0].type', 'Node is missing required field: type'],
+      ['node missing properties', 'properties', 'delete', 'nodes[0].properties', 'Node is missing required field: properties'],
+      ['node with non-string id', 'id', 123, 'nodes[0].id', 'Node id must be a string'],
+      ['node with non-string type', 'type', 123, 'nodes[0].type', 'Node type must be a string'],
+      ['node with null properties', 'properties', null, 'nodes[0].properties', 'Node properties must be an object'],
+    ])('should reject %s', (_label, field, mutation, expectedPath, expectedMessage) => {
+      const node: Record<string, unknown> = { id: 'n1', type: 'Person', properties: {} };
+      if (mutation === 'delete') {
+        delete node[field];
+      } else {
+        node[field] = mutation;
+      }
 
-      const result = validateBundle(bundle);
+      const result = validateBundle({ version: '1.0.0', nodes: [node], edges: [] });
       expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.path.includes('nodes[0]'))).toBe(true);
-    });
-
-    it('should detect node without type', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [{ id: 'n1', properties: {} }],
-        edges: [],
-      } as unknown as Bundle;
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.path.includes('nodes[0]'))).toBe(true);
-    });
-
-    it('should detect node without properties', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [{ id: 'n1', type: 'Person' }],
-        edges: [],
-      } as unknown as Bundle;
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.path.includes('nodes[0]'))).toBe(true);
+      expect(result.errors).toContainEqual({ path: expectedPath, message: expectedMessage });
     });
 
     it('should detect duplicate node IDs', () => {
@@ -487,19 +409,42 @@ describe('Bundle module', () => {
       expect(result.errors.some((e) => e.message.toLowerCase().includes('duplicate'))).toBe(true);
     });
 
-    it('should detect edge without id', () => {
-      const bundle = {
+    it.each<[string, 'id' | 'type' | 'source' | 'target' | 'properties', 'delete' | number | null, string, string]>([
+      ['edge missing id', 'id', 'delete', 'edges[0].id', 'Edge is missing required field: id'],
+      ['edge missing type', 'type', 'delete', 'edges[0].type', 'Edge is missing required field: type'],
+      ['edge missing source', 'source', 'delete', 'edges[0].source', 'Edge is missing required field: source'],
+      ['edge missing target', 'target', 'delete', 'edges[0].target', 'Edge is missing required field: target'],
+      ['edge missing properties', 'properties', 'delete', 'edges[0].properties', 'Edge is missing required field: properties'],
+      ['edge with non-string id', 'id', 123, 'edges[0].id', 'Edge id must be a string'],
+      ['edge with non-string type', 'type', 123, 'edges[0].type', 'Edge type must be a string'],
+      ['edge with non-string source', 'source', 123, 'edges[0].source', 'Edge source must be a string'],
+      ['edge with non-string target', 'target', 123, 'edges[0].target', 'Edge target must be a string'],
+      ['edge with null properties', 'properties', null, 'edges[0].properties', 'Edge properties must be an object'],
+    ])('should reject %s', (_label, field, mutation, expectedPath, expectedMessage) => {
+      const edge: Record<string, unknown> = {
+        id: 'e1',
+        type: 'KNOWS',
+        source: 'n1',
+        target: 'n2',
+        properties: {},
+      };
+      if (mutation === 'delete') {
+        delete edge[field];
+      } else {
+        edge[field] = mutation;
+      }
+
+      const result = validateBundle({
         version: '1.0.0',
         nodes: [
           { id: 'n1', type: 'Person', properties: {} },
           { id: 'n2', type: 'Person', properties: {} },
         ],
-        edges: [{ type: 'KNOWS', source: 'n1', target: 'n2', properties: {} }],
-      } as unknown as Bundle;
+        edges: [edge],
+      });
 
-      const result = validateBundle(bundle);
       expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.path.includes('edges[0]'))).toBe(true);
+      expect(result.errors).toContainEqual({ path: expectedPath, message: expectedMessage });
     });
 
     it('should detect edge with missing source node', () => {
@@ -597,7 +542,14 @@ describe('Bundle module', () => {
   });
 
   describe('Round-trip serialization', () => {
+    let storage: MemoryStorage;
+
+    beforeEach(() => {
+      storage = new MemoryStorage();
+    });
+
     it('should preserve data through export and import', () => {
+      const schemaRegistry = new SchemaRegistry();
       // Set up initial data
       storage.addNode({ id: 'n1', type: 'Person', properties: { name: 'Alice', age: 30 } });
       storage.addNode({ id: 'n2', type: 'Person', properties: { name: 'Bob', age: 25 } });
@@ -847,6 +799,11 @@ describe('Bundle module', () => {
   });
 
   describe('Edge cases', () => {
+    let storage: MemoryStorage;
+
+    beforeEach(() => {
+      storage = new MemoryStorage();
+    });
     it('should handle empty schema registries', () => {
       const bundle = exportBundle(storage, { schemaRegistry: new SchemaRegistry() });
       expect(bundle.schemas).toBeUndefined();
@@ -954,117 +911,6 @@ describe('Bundle module', () => {
       expect(result.errors.some((e) => e.message === 'Edge must be an object')).toBe(true);
     });
 
-    it('should reject node with non-string id', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [{ id: 123, type: 'Person', properties: {} }],
-        edges: [],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message === 'Node id must be a string')).toBe(true);
-    });
-
-    it('should reject node with non-string type', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [{ id: 'n1', type: 123, properties: {} }],
-        edges: [],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message === 'Node type must be a string')).toBe(true);
-    });
-
-    it('should reject node with null properties', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [{ id: 'n1', type: 'Person', properties: null }],
-        edges: [],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message === 'Node properties must be an object')).toBe(true);
-    });
-
-    it('should reject edge with non-string id', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [
-          { id: 'n1', type: 'Person', properties: {} },
-          { id: 'n2', type: 'Person', properties: {} },
-        ],
-        edges: [{ id: 123, type: 'KNOWS', source: 'n1', target: 'n2', properties: {} }],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message === 'Edge id must be a string')).toBe(true);
-    });
-
-    it('should reject edge with non-string type', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [
-          { id: 'n1', type: 'Person', properties: {} },
-          { id: 'n2', type: 'Person', properties: {} },
-        ],
-        edges: [{ id: 'e1', type: 123, source: 'n1', target: 'n2', properties: {} }],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message === 'Edge type must be a string')).toBe(true);
-    });
-
-    it('should reject edge with non-string source', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [
-          { id: 'n1', type: 'Person', properties: {} },
-          { id: 'n2', type: 'Person', properties: {} },
-        ],
-        edges: [{ id: 'e1', type: 'KNOWS', source: 123, target: 'n2', properties: {} }],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message === 'Edge source must be a string')).toBe(true);
-    });
-
-    it('should reject edge with non-string target', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [
-          { id: 'n1', type: 'Person', properties: {} },
-          { id: 'n2', type: 'Person', properties: {} },
-        ],
-        edges: [{ id: 'e1', type: 'KNOWS', source: 'n1', target: 123, properties: {} }],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message === 'Edge target must be a string')).toBe(true);
-    });
-
-    it('should reject edge with null properties', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [
-          { id: 'n1', type: 'Person', properties: {} },
-          { id: 'n2', type: 'Person', properties: {} },
-        ],
-        edges: [{ id: 'e1', type: 'KNOWS', source: 'n1', target: 'n2', properties: null }],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message === 'Edge properties must be an object')).toBe(true);
-    });
-
     it('should reject non-array nodes', () => {
       const bundle = {
         version: '1.0.0',
@@ -1143,66 +989,6 @@ describe('Bundle module', () => {
       const result = validateBundle(bundle);
       expect(result.valid).toBe(false);
       expect(result.errors.some((e) => e.message === 'metadata must be an object')).toBe(true);
-    });
-
-    it('should handle edge with missing type field', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [
-          { id: 'n1', type: 'Person', properties: {} },
-          { id: 'n2', type: 'Person', properties: {} },
-        ],
-        edges: [{ id: 'e1', source: 'n1', target: 'n2', properties: {} }],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message.includes('type'))).toBe(true);
-    });
-
-    it('should handle edge with missing source field', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [
-          { id: 'n1', type: 'Person', properties: {} },
-          { id: 'n2', type: 'Person', properties: {} },
-        ],
-        edges: [{ id: 'e1', type: 'KNOWS', target: 'n2', properties: {} }],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message.includes('source'))).toBe(true);
-    });
-
-    it('should handle edge with missing target field', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [
-          { id: 'n1', type: 'Person', properties: {} },
-          { id: 'n2', type: 'Person', properties: {} },
-        ],
-        edges: [{ id: 'e1', type: 'KNOWS', source: 'n1', properties: {} }],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message.includes('target'))).toBe(true);
-    });
-
-    it('should handle edge with missing properties field', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [
-          { id: 'n1', type: 'Person', properties: {} },
-          { id: 'n2', type: 'Person', properties: {} },
-        ],
-        edges: [{ id: 'e1', type: 'KNOWS', source: 'n1', target: 'n2' }],
-      };
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.some((e) => e.message.includes('properties'))).toBe(true);
     });
   });
 });

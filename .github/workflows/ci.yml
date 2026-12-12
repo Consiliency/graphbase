@@ -37,6 +37,8 @@ jobs:
       # this explicit assertion is what actually gates the type contract).
       - name: Assert declaration file shipped
         run: test -f dist/index.d.ts
+      - name: Typecheck public API consumer contract
+        run: npm run typecheck:public-api
 
   canonicalize-regression:
     runs-on: ubuntu-latest

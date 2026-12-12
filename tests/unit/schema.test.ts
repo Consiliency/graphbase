@@ -17,7 +17,6 @@ import {
   ValidationError,
   SchemaNotFoundError,
   InvalidSchemaError,
-  type ValidationResult,
   type SchemaDefinition,
 } from '../../src/schema/index.js';
 import type { Node, Edge } from '../../src/types/index.js';
@@ -123,22 +122,12 @@ describe('SchemaRegistry', () => {
   });
 
   describe('hasNodeSchema', () => {
-    it('should return true for registered node types', () => {
-      registry.registerNodeSchema('Person', { type: 'object' });
-      expect(registry.hasNodeSchema('Person')).toBe(true);
-    });
-
     it('should return false for unregistered node types', () => {
       expect(registry.hasNodeSchema('Unknown')).toBe(false);
     });
   });
 
   describe('hasEdgeSchema', () => {
-    it('should return true for registered edge types', () => {
-      registry.registerEdgeSchema('KNOWS', { type: 'object' });
-      expect(registry.hasEdgeSchema('KNOWS')).toBe(true);
-    });
-
     it('should return false for unregistered edge types', () => {
       expect(registry.hasEdgeSchema('UNKNOWN')).toBe(false);
     });
@@ -268,8 +257,10 @@ describe('Validator', () => {
       const result = validator.validateNode(node);
 
       expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0].path).toBe('/');
       expect(result.errors[0].message).toContain('age');
+      expect(result.errors[0].keyword).toBe('required');
     });
 
     it('should return invalid result for node with wrong property type', () => {
@@ -515,24 +506,6 @@ describe('Validator', () => {
       expect(() => validator.validateNodeOrThrow(node)).not.toThrow();
     });
 
-    it('should throw ValidationError for invalid node', () => {
-      const schema: SchemaDefinition = {
-        type: 'object',
-        properties: { name: { type: 'string' } },
-        required: ['name'],
-      };
-
-      registry.registerNodeSchema('Person', schema);
-
-      const node: Node<Record<string, never>> = {
-        id: 'person-1',
-        type: 'Person',
-        properties: {},
-      };
-
-      expect(() => validator.validateNodeOrThrow(node)).toThrow(ValidationError);
-    });
-
     it('should include validation details in thrown error', () => {
       const schema: SchemaDefinition = {
         type: 'object',
@@ -600,37 +573,6 @@ describe('Validator', () => {
 
       expect(() => validator.validateEdgeOrThrow(edge)).toThrow(ValidationError);
     });
-  });
-});
-
-describe('ValidationResult', () => {
-  it('should have correct structure for valid result', () => {
-    const result: ValidationResult = {
-      valid: true,
-      errors: [],
-    };
-
-    expect(result.valid).toBe(true);
-    expect(result.errors).toEqual([]);
-  });
-
-  it('should have correct structure for invalid result', () => {
-    const result: ValidationResult = {
-      valid: false,
-      errors: [
-        {
-          path: '/properties/name',
-          message: "must have required property 'name'",
-          keyword: 'required',
-        },
-      ],
-    };
-
-    expect(result.valid).toBe(false);
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0].path).toBe('/properties/name');
-    expect(result.errors[0].message).toContain('name');
-    expect(result.errors[0].keyword).toBe('required');
   });
 });
 
@@ -857,89 +799,129 @@ describe('Validator Cache Management', () => {
 
   describe('clearCache', () => {
     it('should clear all cached validators', () => {
-      const schema: SchemaDefinition = {
+      const initialSchema: SchemaDefinition = {
         type: 'object',
         properties: { name: { type: 'string' } },
       };
+      const stricterSchema: SchemaDefinition = {
+        type: 'object',
+        properties: { name: { type: 'string' }, requiredTag: { type: 'string' } },
+        required: ['requiredTag'],
+      };
 
-      registry.registerNodeSchema('Person', schema);
-      registry.registerEdgeSchema('KNOWS', schema);
+      registry.registerNodeSchema('Person', initialSchema);
+      registry.registerEdgeSchema('KNOWS', initialSchema);
 
-      // First validation compiles and caches the validator
+      // First validation compiles and caches both validators
       const node: Node = { id: 'n1', type: 'Person', properties: { name: 'Alice' } };
       const edge: Edge = { id: 'e1', type: 'KNOWS', source: 'n1', target: 'n2', properties: { name: 'test' } };
 
-      validator.validateNode(node);
-      validator.validateEdge(edge);
+      expect(validator.validateNode(node).valid).toBe(true);
+      expect(validator.validateEdge(edge).valid).toBe(true);
 
-      // Clear cache and re-validate (should recompile)
+      // Replace schemas with stricter ones; cached validators remain warm until cleared
+      registry.registerNodeSchema('Person', stricterSchema);
+      registry.registerEdgeSchema('KNOWS', stricterSchema);
+      expect(validator.validateNode(node).valid).toBe(true);
+      expect(validator.validateEdge(edge).valid).toBe(true);
+
+      // Clear all caches and re-validate (must recompile against stricter schemas)
       validator.clearCache();
 
-      const result1 = validator.validateNode(node);
-      const result2 = validator.validateEdge(edge);
-
-      expect(result1.valid).toBe(true);
-      expect(result2.valid).toBe(true);
+      expect(validator.validateNode(node).valid).toBe(false);
+      expect(validator.validateEdge(edge).valid).toBe(false);
     });
   });
 
   describe('clearCacheForType', () => {
     it('should clear cache for specific node type', () => {
-      const schema: SchemaDefinition = {
+      const initialSchema: SchemaDefinition = {
         type: 'object',
         properties: { name: { type: 'string' } },
       };
+      const stricterSchema: SchemaDefinition = {
+        type: 'object',
+        properties: { name: { type: 'string' }, requiredTag: { type: 'string' } },
+        required: ['requiredTag'],
+      };
 
-      registry.registerNodeSchema('Person', schema);
+      registry.registerNodeSchema('Person', initialSchema);
+      registry.registerEdgeSchema('Person', initialSchema);
 
       const node: Node = { id: 'n1', type: 'Person', properties: { name: 'Alice' } };
-      validator.validateNode(node);
+      const edge: Edge = { id: 'e1', type: 'Person', source: 'n1', target: 'n2', properties: { name: 'Alice' } };
+      expect(validator.validateNode(node).valid).toBe(true);
+      expect(validator.validateEdge(edge).valid).toBe(true);
 
-      // Clear only node cache for Person
+      registry.registerNodeSchema('Person', stricterSchema);
+      registry.registerEdgeSchema('Person', stricterSchema);
+
+      // Clear only node cache for Person; edge cache of same name stays cached
       validator.clearCacheForType('Person', 'node');
 
-      const result = validator.validateNode(node);
-      expect(result.valid).toBe(true);
+      expect(validator.validateNode(node).valid).toBe(false);
+      expect(validator.validateEdge(edge).valid).toBe(true);
     });
 
     it('should clear cache for specific edge type', () => {
-      const schema: SchemaDefinition = {
+      const initialSchema: SchemaDefinition = {
         type: 'object',
         properties: { weight: { type: 'number' } },
       };
+      const stricterSchema: SchemaDefinition = {
+        type: 'object',
+        properties: { weight: { type: 'number' }, requiredTag: { type: 'string' } },
+        required: ['requiredTag'],
+      };
 
-      registry.registerEdgeSchema('LINKS', schema);
+      registry.registerNodeSchema('LINKS', initialSchema);
+      registry.registerEdgeSchema('LINKS', initialSchema);
 
+      const node: Node = { id: 'n1', type: 'LINKS', properties: { weight: 1 } };
       const edge: Edge = { id: 'e1', type: 'LINKS', source: 'a', target: 'b', properties: { weight: 1 } };
-      validator.validateEdge(edge);
+      expect(validator.validateNode(node).valid).toBe(true);
+      expect(validator.validateEdge(edge).valid).toBe(true);
 
-      // Clear only edge cache for LINKS
+      registry.registerNodeSchema('LINKS', stricterSchema);
+      registry.registerEdgeSchema('LINKS', stricterSchema);
+
+      // Clear only edge cache for LINKS; node cache of same name stays cached
       validator.clearCacheForType('LINKS', 'edge');
 
-      const result = validator.validateEdge(edge);
-      expect(result.valid).toBe(true);
+      expect(validator.validateEdge(edge).valid).toBe(false);
+      expect(validator.validateNode(node).valid).toBe(true);
     });
 
     it('should clear cache for both node and edge types by default', () => {
-      const schema: SchemaDefinition = {
+      const initialSchema: SchemaDefinition = {
         type: 'object',
         properties: { data: { type: 'string' } },
       };
+      const stricterSchema: SchemaDefinition = {
+        type: 'object',
+        properties: { data: { type: 'string' }, requiredTag: { type: 'string' } },
+        required: ['requiredTag'],
+      };
 
-      registry.registerNodeSchema('Item', schema);
-      registry.registerEdgeSchema('Item', schema);
+      registry.registerNodeSchema('Item', initialSchema);
+      registry.registerEdgeSchema('Item', initialSchema);
 
       const node: Node = { id: 'n1', type: 'Item', properties: { data: 'test' } };
       const edge: Edge = { id: 'e1', type: 'Item', source: 'a', target: 'b', properties: { data: 'test' } };
 
-      validator.validateNode(node);
-      validator.validateEdge(edge);
+      expect(validator.validateNode(node).valid).toBe(true);
+      expect(validator.validateEdge(edge).valid).toBe(true);
+
+      registry.registerNodeSchema('Item', stricterSchema);
+      registry.registerEdgeSchema('Item', stricterSchema);
+      expect(validator.validateNode(node).valid).toBe(true);
+      expect(validator.validateEdge(edge).valid).toBe(true);
 
       // Clear both caches for Item (default behavior)
       validator.clearCacheForType('Item');
 
-      expect(validator.validateNode(node).valid).toBe(true);
-      expect(validator.validateEdge(edge).valid).toBe(true);
+      expect(validator.validateNode(node).valid).toBe(false);
+      expect(validator.validateEdge(edge).valid).toBe(false);
     });
   });
 });
