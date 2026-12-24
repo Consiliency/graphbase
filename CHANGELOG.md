@@ -14,9 +14,11 @@
 ### Security
 
 - Raised the `ajv` floor to `^8.18.0` and refreshed the locked `fast-uri`, the
-  two runtime packages with published advisories.
-- Upgraded the test runner to Vitest 4, which needs Node 20.19+ or 22.12+ for
-  development, and removed the unused ESLint packages.
+  two runtime packages with published advisories. The `fast-uri` refresh covers
+  this repository only: consumers with an older lockfile should update it to
+  3.1.9 or later themselves.
+- Upgraded the test runner to Vitest 4 and removed the unused ESLint packages.
+  Development now needs Node 20.19+ or 22.12+, required by the locked Vite 8.
 - Pinned GitHub Actions to full commit SHAs with read-only workflow permissions.
 
 ### Tests

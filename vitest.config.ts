@@ -7,6 +7,8 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
+      // Vitest 4 counts files that no test loads only when `include` is set.
+      include: ['src/**/*.ts'],
       reporter: ['text', 'html', 'lcov'],
       exclude: ['node_modules/', 'dist/', 'tests/'],
       thresholds: {
