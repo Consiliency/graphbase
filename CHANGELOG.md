@@ -11,6 +11,17 @@
   for objects with this key should regenerate those values: earlier versions
   could omit the key from serialized output.
 
+### Security
+
+- Raised the `ajv` floor to `^8.18.0` and refreshed the locked `fast-uri`, the
+  two runtime packages with published advisories. The `fast-uri` refresh covers
+  this repository only: consumers with an older lockfile should update it to
+  3.1.9 or later themselves.
+- Upgraded the test runner to Vitest 4 and removed the unused ESLint packages.
+  Development now needs Node 20.19+ or 22.12+, required by the locked Vite 8.
+- Pinned GitHub Actions to full commit SHAs with read-only workflow permissions.
+- CI now runs the Vitest suite with the existing 80% coverage thresholds.
+
 ### Tests
 
 - Added dependency-free canonicalization regression tests, including nested
