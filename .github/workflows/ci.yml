@@ -32,8 +32,8 @@ jobs:
           grep -Eq -- '--(fileParallelism|file-parallelism)' "$RUNNER_TEMP/vitest-help.txt"
       - name: Typecheck
         run: npm run typecheck
-      - name: Test
-        run: npm test -- --maxWorkers=2 --no-file-parallelism
+      - name: Test with coverage thresholds
+        run: npm run test:coverage -- --maxWorkers=2 --no-file-parallelism
       - name: Build (emits dist/index.d.ts)
         run: npm run build
       # `npm run build` runs `check:dts`, which fails the job if the declaration
