@@ -11,6 +11,14 @@
   for objects with this key should regenerate those values: earlier versions
   could omit the key from serialized output.
 
+### Security
+
+- Raised the `ajv` floor to `^8.18.0` and refreshed the locked `fast-uri`, the
+  two runtime packages with published advisories.
+- Upgraded the test runner to Vitest 4, which needs Node 20.19+ or 22.12+ for
+  development, and removed the unused ESLint packages.
+- Pinned GitHub Actions to full commit SHAs with read-only workflow permissions.
+
 ### Tests
 
 - Added dependency-free canonicalization regression tests, including nested
