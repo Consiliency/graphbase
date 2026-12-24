@@ -16,7 +16,7 @@ Perfect for applications that need to model interconnected data such as knowledg
 - ✅ **Query operations** - Find nodes/edges by ID, type, or property filters
 - ✅ **Graph traversal** - BFS traversal, path finding, neighbor queries
 - ✅ **Bundle import/export** - Serialize/deserialize graphs to JSON
-- ✅ **348 tests** - Comprehensive test coverage (96.21%)
+- ✅ **324 tests** - 98.8% statement coverage, with 80% minimums enforced in CI
 
 ## Installation
 
@@ -88,8 +88,8 @@ const bundle = graph.export({ includeSchemas: true });
 ## Status
 
 ✅ **Phase 1 Complete** - Production-ready core functionality
-- 348 tests passing
-- 96.21% code coverage
+- 324 tests passing (320 Vitest, 4 canonicalization)
+- 98.8% statement and 93.6% branch coverage
 - Full TypeScript strict mode
 - Comprehensive documentation
 
