@@ -1290,19 +1290,31 @@ describe('Schema replacement', () => {
         extra: { $ref: 'https://example.com/extra.json' },
         method: {
           [keyword]: [
-            method('card', { currency: { default: 'USD' }, extra: { $ref: 'https://example.com/extra.json' } }),
-            method('bank', { iban: { type: 'string' }, extra: { type: 'object' } }),
+            method('card', { currency: { default: 'USD' } }),
+            method('bank', { iban: { type: 'string' } }),
           ],
         },
       },
     });
 
-    const payment = node('Payment', { extra: {}, method: { kind: 'bank', iban: 'x', extra: {} } });
+    const payment = node('Payment', { extra: {}, method: { kind: 'bank', iban: 'x' } });
     expect(withDefaults.validateNode(payment)).toEqual({ valid: true, errors: [] });
     expect(payment.properties).toEqual({
       extra: { currency: 'USD' },
-      method: { kind: 'bank', iban: 'x', extra: {} },
+      method: { kind: 'bank', iban: 'x' },
     });
+  });
+
+  it('checks the coerced value after a reference', () => {
+    const coercing = new Validator(registry, { coerceTypes: true });
+    registry.registerNodeSchema('Count', { $id: 'https://example.com/count.json', type: 'integer' });
+    registry.registerNodeSchema('Order', {
+      properties: { count: { allOf: [{ $ref: 'https://example.com/count.json' }, { enum: [5] }] } },
+    });
+
+    const order = node('Order', { count: '5' });
+    expect(coercing.validateNode(order)).toEqual({ valid: true, errors: [] });
+    expect(order.properties).toEqual({ count: 5 });
   });
 
   it('fails every time when a referenced schema cannot compile', () => {

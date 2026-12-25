@@ -5,7 +5,7 @@
  * @module schema/validator
  */
 
-import Ajv, { type FuncKeywordDefinition, type MissingRefError, type Options } from 'ajv';
+import Ajv, { type AnySchema, type FuncKeywordDefinition, type MissingRefError, type Options } from 'ajv';
 import addFormats from 'ajv-formats';
 import type { Node, Edge } from '../types/index.js';
 import type { SchemaRegistry } from './registry.js';
@@ -21,12 +21,13 @@ type CompiledSchema = ReturnType<Ajv['compile']>;
 type KeywordValidator = ReturnType<NonNullable<FuncKeywordDefinition['compile']>>;
 
 /**
- * The target of a reference. The validators are set once it has been compiled.
+ * The target of a reference to another registered schema.
  */
 interface Reference {
+  /** What a schema that uses the reference compiles in its place */
+  standIn: AnySchema;
+  /** Set once the target has been compiled */
   validate?: CompiledSchema;
-  /** For use inside keywords such as `anyOf`, where AJV does not apply defaults */
-  validateWithoutDefaults?: CompiledSchema;
 }
 
 /**
@@ -362,8 +363,8 @@ export class Validator {
    *
    * @remarks
    * Each schema is compiled in its own AJV instance, so schemas cannot affect each
-   * other through a shared `$id`. A reference to another registered schema calls
-   * the validator compiled for it.
+   * other through a shared `$id`. As in AJV, a reference to a simple schema is
+   * replaced by that schema, and any other calls the validator compiled for it.
    */
   private compile(schema: SchemaDefinition): CompiledSchema {
     const pending: Array<() => void> = [];
@@ -378,21 +379,19 @@ export class Validator {
         throw error;
       }
       // Compiled later, because schemas can reference each other
-      const reference: Reference = {};
+      const reference: Reference = {
+        standIn: findSimpleTarget(target, missingRef) ?? { [REFERENCE_KEYWORD]: missingRef },
+      };
       this.references.set(missingRef, reference);
-      const compileTarget = (useDefaults: Options['useDefaults']): CompiledSchema =>
-        missingRef.includes('#')
-          ? this.compileAlone({ $ref: missingRef }, resolve, useDefaults, [target, missingSchema])
-          : this.compileAlone(target, resolve, useDefaults);
       pending.push(() => {
-        const { useDefaults } = this.options;
-        reference.validate = compileTarget(useDefaults);
-        reference.validateWithoutDefaults = useDefaults ? compileTarget(false) : reference.validate;
+        reference.validate = missingRef.includes('#')
+          ? this.compileAlone({ $ref: missingRef }, resolve, [target, missingSchema])
+          : this.compileAlone(target, resolve);
       });
     };
 
     try {
-      const validate = this.compileAlone(schema, resolve, this.options.useDefaults);
+      const validate = this.compileAlone(schema, resolve);
       for (let next = pending.shift(); next; next = pending.shift()) {
         next();
       }
@@ -409,13 +408,11 @@ export class Validator {
    *
    * @param schema - The schema to compile
    * @param resolve - Adds a missing reference to `references`, or throws
-   * @param useDefaults - Whether to apply defaults
    * @param container - A schema that `schema` references part of, and its name
    */
   private compileAlone(
     schema: SchemaDefinition,
     resolve: (error: MissingRefError) => void,
-    useDefaults: Options['useDefaults'],
     container?: [schema: SchemaDefinition, name: string]
   ): CompiledSchema {
     this.ajv.validateSchema(container?.[0] ?? schema, true);
@@ -423,14 +420,10 @@ export class Validator {
 
     for (;;) {
       // Start again each time: an instance keeps unfinished code from a failed attempt
-      const ajv = this.createAjv({ validateSchema: false, useDefaults });
-      ajv.addKeyword({
-        keyword: REFERENCE_KEYWORD,
-        compile: (name: string, _parent, { compositeRule }) =>
-          this.callReference(name, Boolean(useDefaults) && !compositeRule),
-      });
+      const ajv = this.createAjv({ validateSchema: false });
+      ajv.addKeyword({ keyword: REFERENCE_KEYWORD, compile: this.callReference });
       for (const name of names) {
-        ajv.addSchema({ [REFERENCE_KEYWORD]: name }, name);
+        ajv.addSchema(this.references.get(name)!.standIn, name);
       }
       if (container) {
         ajv.addSchema(...container);
@@ -455,16 +448,16 @@ export class Validator {
   /**
    * Creates the function that validates data against a referenced schema.
    */
-  private callReference(name: string, applyDefaults: boolean): KeywordValidator {
+  private readonly callReference = (name: string): KeywordValidator => {
     const reference = this.references.get(name)!;
     const call: KeywordValidator = (data, context) => {
-      const validate = (applyDefaults ? reference.validate : reference.validateWithoutDefaults)!;
+      const validate = reference.validate!;
       const valid = validate(data, context);
       call.errors = validate.errors ?? undefined;
       return valid;
     };
     return call;
-  }
+  };
 
   /**
    * Finds a registered schema by its `$id`, in the normalized form AJV reports.
@@ -548,4 +541,52 @@ export class Validator {
       this.edgeValidators.delete(type);
     }
   }
+}
+
+/**
+ * Returns the schema a reference points to, if it can replace the reference.
+ *
+ * @remarks
+ * AJV replaces references to schemas that contain no reference themselves. That
+ * affects defaults inside `anyOf` and checks after type coercion. Schemas with a
+ * nested `$id` or anchor are left out, because their names would become visible.
+ *
+ * @internal
+ */
+function findSimpleTarget(schema: SchemaDefinition, ref: string): AnySchema | undefined {
+  let target: unknown = schema;
+  const pointer = ref.split('#')[1];
+  if (pointer) {
+    if (!pointer.startsWith('/')) {
+      return undefined; // An anchor
+    }
+    for (const part of pointer.split('/').slice(1)) {
+      const key = decodeURIComponent(part).replace(/~1/g, '/').replace(/~0/g, '~');
+      target = (target as Record<string, unknown> | null | undefined)?.[key];
+    }
+  }
+  if (typeof target === 'boolean') {
+    return target;
+  }
+  if (target === null || typeof target !== 'object') {
+    return undefined;
+  }
+  const { $id: _, ...simple } = target as SchemaDefinition;
+  return hasNames(simple) ? undefined : simple;
+}
+
+/**
+ * Whether a schema contains a reference, `$id` or anchor at any level.
+ *
+ * @internal
+ */
+function hasNames(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    Object.entries(value).some(
+      ([key, child]) =>
+        /^\$(id|ref|anchor|recursive|dynamic)/.test(key) || hasNames(child)
+    )
+  );
 }

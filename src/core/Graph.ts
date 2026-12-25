@@ -638,6 +638,7 @@ export class Graph {
    * @remarks
    * With `strictValidation`, every node and edge is checked before the graph is
    * changed, using the schemas that will apply after the import.
+   * A merge can still fail part-way if an ID is already in the graph.
    *
    * @example
    * ```typescript
