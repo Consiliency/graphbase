@@ -1,7 +1,7 @@
 /**
- * Core-Graph: A TypeScript graph database abstraction layer.
+ * GraphBase: A TypeScript graph database abstraction layer.
  *
- * @module core-graph
+ * @module graphbase
  *
  * @remarks
  * This library provides a type-safe, feature-rich graph database abstraction
@@ -16,12 +16,12 @@
  *
  * @example
  * ```typescript
- * import { Graph } from 'core-graph';
+ * import { Graph } from 'graphbase';
  *
  * // Create a graph
  * const graph = new Graph();
  *
- * // Register schemas for validation
+ * // Register schemas (checked when strictValidation is true)
  * graph.registerSchema('Person', {
  *   type: 'object',
  *   properties: {

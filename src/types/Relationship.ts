@@ -8,7 +8,8 @@
  * - Document the semantic meaning of edge types
  *
  * Unlike edges (which are instances), relationships are type-level constraints
- * that define what kinds of edges are valid in the graph.
+ * that describe what kinds of edges are expected in the graph. GraphBase records
+ * them but does not enforce them when edges are added.
  *
  * @example
  * ```typescript
@@ -36,13 +37,13 @@ export interface Relationship {
 
   /**
    * The node type allowed as the source of this relationship.
-   * Edges with this relationship type must have source nodes of this type.
+   * Edges with this relationship type are expected to have source nodes of this type.
    */
   sourceType: string;
 
   /**
    * The node type allowed as the target of this relationship.
-   * Edges with this relationship type must have target nodes of this type.
+   * Edges with this relationship type are expected to have target nodes of this type.
    */
   targetType: string;
 }

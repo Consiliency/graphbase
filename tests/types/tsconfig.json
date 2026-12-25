@@ -9,5 +9,5 @@
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["./**/*.ts"]
+  "include": ["./**/*.ts", "../../examples/**/*.ts", "../../demo.ts"]
 }

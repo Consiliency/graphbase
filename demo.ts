@@ -2,9 +2,10 @@
  * GraphBase Library Demo
  *
  * This demo showcases all major features of the graph database abstraction layer.
+ * Run it with Node 22.18 or later: npm run build && node demo.ts
  */
 
-import { Graph } from './src/index.js';
+import { Graph } from 'graphbase';
 
 console.log('🚀 GraphBase Demo\n');
 console.log('='.repeat(60));
@@ -67,7 +68,7 @@ console.log('✓ WORKS_AT edge schema registered');
 // ============================================================
 // 3. Define Relationships
 // ============================================================
-console.log('\n🔗 3. Registering relationship constraints...\n');
+console.log('\n🔗 3. Recording relationships (not enforced)...\n');
 
 graph.registerRelationship({
   type: 'KNOWS',
@@ -278,7 +279,7 @@ const bundle = graph.export({
   includeSchemas: true,
   metadata: {
     name: 'Social Network Demo',
-    description: 'A demonstration of core-graph capabilities',
+    description: 'A demonstration of GraphBase capabilities',
     createdAt: new Date().toISOString(),
   },
 });
@@ -351,7 +352,7 @@ console.log('\n🎉 Demo Complete!\n');
 console.log('Summary of features demonstrated:');
 console.log('  ✓ Graph creation');
 console.log('  ✓ Schema registration and validation');
-console.log('  ✓ Relationship constraints');
+console.log('  ✓ Relationship definitions');
 console.log('  ✓ Node and edge creation');
 console.log('  ✓ Query operations (findNodes, findEdges)');
 console.log('  ✓ Graph traversal (BFS)');
@@ -362,6 +363,3 @@ console.log('  ✓ Strict validation mode');
 console.log('\n📊 Final graph state:');
 console.log(`  - Nodes: ${graph.nodeCount}`);
 console.log(`  - Edges: ${graph.edgeCount}`);
-console.log(`  - Test Coverage: 96.21%`);
-console.log(`  - Tests Passing: 348/348`);
-console.log('\n✨ Ready for production use!\n');

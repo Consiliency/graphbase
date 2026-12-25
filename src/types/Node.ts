@@ -9,12 +9,15 @@
  * - A type classifier (type) for schema validation and queries
  * - A properties object containing domain-specific data
  *
+ * `Graph.addNode` and `Graph.addEdge` need a type alias here: an `interface` is not
+ * assignable to `Record<string, unknown>`.
+ *
  * @example
  * ```typescript
- * interface PersonProps {
+ * type PersonProps = {
  *   name: string;
  *   age: number;
- * }
+ * };
  *
  * const person: Node<PersonProps> = {
  *   id: 'person-1',
