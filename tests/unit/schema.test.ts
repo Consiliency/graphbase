@@ -1180,6 +1180,46 @@ describe('Schema replacement', () => {
     expect(validator.validateNode(node('Person', { city: 1 })).errors[0].path).toBe('/city');
   });
 
+  it('compiles types that share a definition referring back to them', () => {
+    const id = (name: string) => `https://example.com/${name}.json`;
+    const any = { $ref: `${id('common')}#/definitions/any` };
+    const type = (name: string, required: string, schema: object) =>
+      registry.registerNodeSchema(name, {
+        $id: id(name),
+        type: 'object',
+        required: [required],
+        properties: { [required]: schema, link: any },
+      });
+    registry.registerNodeSchema('common', {
+      $id: id('common'),
+      definitions: { any: { anyOf: ['person', 'company', 'place'].map((name) => ({ $ref: id(name) })) } },
+    });
+    type('person', 'name', { type: 'string' });
+    type('company', 'vat', { type: 'string' });
+    type('place', 'lat', { type: 'number' });
+
+    const company = (lat: unknown) => node('company', { vat: '1', link: { name: 'Ann', link: { lat } } });
+    expect(validator.validateNode(company(1))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(company('x')).valid).toBe(false);
+  });
+
+  it('keeps different embedded copies of an $id apart', () => {
+    const copy = (name: string, required: string) => ({
+      $id: `https://example.com/${name}.json`,
+      properties: { x: { $ref: 'https://example.com/x.json' } },
+      $defs: { x: { $id: 'https://example.com/x.json', required: [required] } },
+    });
+    registry.registerNodeSchema('A', copy('a', 'one'));
+    registry.registerNodeSchema('B', copy('b', 'two'));
+    registry.registerNodeSchema('C', {
+      properties: { a: { $ref: 'https://example.com/a.json' }, b: { $ref: 'https://example.com/b.json' } },
+    });
+
+    expect(validator.validateNode(node('C', { a: { x: { one: 1 } }, b: { x: { two: 1 } } })).valid).toBe(true);
+    expect(validator.validateNode(node('C', { a: { x: { two: 1 } } })).valid).toBe(false);
+    expect(validator.validateNode(node('C', { b: { x: { one: 1 } } })).valid).toBe(false);
+  });
+
   it('stops resolving an $id that is no longer registered', () => {
     const address = { $id: 'https://example.com/v1.json', type: 'object' };
     registry.registerNodeSchema('Address', address);

@@ -23,7 +23,8 @@
   validated first, and picks up a replacement of that schema. An `$id` that is
   only embedded in another type's schema no longer resolves on its own. It did if
   that type was validated first. Reference it through the registered schema, as in
-  `https://example.com/person.json#/$defs/address`.
+  `https://example.com/person.json#/$defs/address`. Nor can `$schema` name
+  another registered schema.
 - Export now writes values with a `toJSON` method, such as dates, as
   `JSON.stringify` does. Dates were exported as `{}`, so their contents were
   lost. Other such values were exported as their raw fields. Stored bundles and

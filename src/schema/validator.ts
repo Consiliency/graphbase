@@ -346,7 +346,8 @@ export class Validator {
   private compile(schema: SchemaDefinition): ReturnType<Ajv['compile']> {
     // Schemas are checked by the shared instance, which compiles the meta-schema once
     const ajv = this.createAjv({ validateSchema: false });
-    const added = new Set<string>();
+    // Referenced schemas by the name AJV looks for, which can be an encoded `$id`
+    const references = new Map<string, SchemaDefinition>();
 
     const compileWithReferences = (current: SchemaDefinition): ReturnType<Ajv['compile']> => {
       this.ajv.validateSchema(current, true);
@@ -357,22 +358,34 @@ export class Validator {
           if (!(error instanceof Ajv.MissingRefError)) {
             throw error;
           }
-          // The name AJV looked for, which can be an encoded form of the `$id`
           const [name, fragment] = error.missingRef.split('#');
           const key = fragment ? error.missingSchema : name;
           const missing = this.findSchemaById(error.missingSchema);
-          if (!missing || added.has(key)) {
+          if (!missing || references.has(key)) {
             throw error;
           }
           // Compile the reference first, so that the next attempt can reuse it
-          added.add(key);
+          references.set(key, missing);
           ajv.addSchema(missing, key);
           compileWithReferences(missing);
         }
       }
     };
 
-    return compileWithReferences(schema);
+    const validate = compileWithReferences(schema);
+    // Adding every reference up front would mix up different embedded copies of an `$id`
+    if (references.size === 0 || hasConflictingIds([schema, ...references.values()])) {
+      return validate;
+    }
+
+    // A failed attempt can leave schemas in a reference cycle linked to code that
+    // was never finished, so compile again with every reference in place.
+    const complete = this.createAjv({ validateSchema: false });
+    complete.addSchema(schema);
+    for (const [key, reference] of references) {
+      complete.addSchema(reference, key);
+    }
+    return complete.compile(schema);
   }
 
   /**
@@ -455,4 +468,30 @@ export class Validator {
       this.edgeValidators.delete(type);
     }
   }
+}
+
+/**
+ * Whether schemas contain different definitions of the same `$id`.
+ *
+ * @internal
+ */
+function hasConflictingIds(schemas: SchemaDefinition[]): boolean {
+  const definitions = new Map<string, string>();
+
+  const conflicts = (value: unknown): boolean => {
+    if (value === null || typeof value !== 'object') {
+      return false;
+    }
+    const { $id } = value as { $id?: unknown };
+    if (typeof $id === 'string') {
+      const definition = JSON.stringify(value);
+      if ((definitions.get($id) ?? definition) !== definition) {
+        return true;
+      }
+      definitions.set($id, definition);
+    }
+    return Object.values(value).some(conflicts);
+  };
+
+  return schemas.some(conflicts);
 }
