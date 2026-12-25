@@ -16,6 +16,7 @@ import type {
   BundleVersion,
   Edge,
   EdgeFilter,
+  Graph,
   GraphData,
   Node,
   NodeFilter,
@@ -165,6 +166,29 @@ const _graphMissingEdges: GraphData = { nodes: [] };
 const _graphBadNode: GraphData = { nodes: [{ id: 'n1', type: 'A' }], edges: [] };
 // @ts-expect-error GraphData edges elements require target
 const _graphBadEdge: GraphData = { nodes: [], edges: [{ id: 'e1', type: 'L', source: 'n1', properties: {} }] };
+
+// --- Graph.updateNode & Graph.updateEdge ---
+declare const graph: Graph;
+const heterogeneousEdge: Edge<{ year: number }> = {
+  id: 'e1', type: 'WROTE', source: 'p1', target: 'b1', properties: { year: 1949 },
+};
+graph.updateNode(heterogeneousPerson);
+graph.updateNode<HeterogeneousPerson>({ id: 'p1', type: 'Person', properties: { name: 'Alice' } });
+graph.updateEdge(heterogeneousEdge);
+
+type _GraphUpdateChecks = [
+  Assert<IsExact<Parameters<Graph['updateNode']>, [node: Node<Record<string, unknown>>]>>,
+  Assert<IsExact<Parameters<Graph['updateEdge']>, [edge: Edge<Record<string, unknown>>]>>,
+  Assert<IsExact<ReturnType<Graph['updateNode']>, void>>,
+  Assert<IsExact<ReturnType<Graph['updateEdge']>, void>>,
+];
+
+// @ts-expect-error updateNode requires properties
+graph.updateNode({ id: 'p1', type: 'Person' });
+// @ts-expect-error HeterogeneousPerson requires properties.name
+graph.updateNode<HeterogeneousPerson>({ id: 'p1', type: 'Person', properties: {} });
+// @ts-expect-error updateEdge requires target
+graph.updateEdge({ id: 'e1', type: 'WROTE', source: 'p1', properties: {} });
 
 // --- NodeFilter & EdgeFilter ---
 const nodeFilters: NodeFilter[] = [

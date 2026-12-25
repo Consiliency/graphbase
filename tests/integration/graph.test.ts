@@ -9,7 +9,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { Graph } from '../../src/core/Graph.js';
 import { BundleImportError, type Bundle } from '../../src/bundle/index.js';
 import type { Node, Edge, Relationship, NodeFilter, EdgeFilter } from '../../src/types/index.js';
-import type { SchemaDefinition } from '../../src/schema/index.js';
+import { ValidationError, type SchemaDefinition } from '../../src/schema/index.js';
 import type { TraverseOptions, FindPathOptions } from '../../src/operations/index.js';
 import { TraverseDirection } from '../../src/operations/index.js';
 
@@ -164,6 +164,37 @@ describe('Graph', () => {
 
       it('should return undefined for non-existent node', () => {
         expect(graph.getNode('non-existent')).toBeUndefined();
+      });
+    });
+
+    describe('updateNode', () => {
+      beforeEach(() => {
+        graph.addNode({ id: 'n1', type: 'Person', properties: { name: 'A', age: 25 } });
+        graph.addNode({ id: 'n2', type: 'Person', properties: { name: 'B', age: 30 } });
+        graph.addEdge({ id: 'e1', type: 'KNOWS', source: 'n1', target: 'n2', properties: {} });
+      });
+
+      it('should replace the whole node and keep its edges', () => {
+        graph.updateNode({ id: 'n1', type: 'Person', properties: { name: 'C' } });
+
+        expect(graph.getNode('n1')).toEqual({ id: 'n1', type: 'Person', properties: { name: 'C' } });
+        expect(graph.nodeCount).toBe(2);
+        expect(graph.findPath('n1', 'n2')).toEqual(['n1', 'n2']);
+      });
+
+      it('should keep edges when the type changes', () => {
+        graph.updateNode({ id: 'n2', type: 'Company', properties: { name: 'B' } });
+
+        expect(graph.findNodes({ type: 'Company' }).map((n) => n.id)).toEqual(['n2']);
+        expect(graph.findNodes({ type: 'Person' }).map((n) => n.id)).toEqual(['n1']);
+        expect(graph.findPath('n1', 'n2')).toEqual(['n1', 'n2']);
+      });
+
+      it('should throw if the node does not exist', () => {
+        expect(() => graph.updateNode({ id: 'n3', type: 'Person', properties: {} })).toThrow(
+          'Node with id "n3" does not exist'
+        );
+        expect(graph.hasNode('n3')).toBe(false);
       });
     });
 
@@ -324,6 +355,39 @@ describe('Graph', () => {
 
       it('should return undefined for non-existent edge', () => {
         expect(graph.getEdge('non-existent')).toBeUndefined();
+      });
+    });
+
+    describe('updateEdge', () => {
+      const edge = { id: 'e1', type: 'KNOWS', source: 'p1', target: 'p2', properties: { since: '2020', strength: 1 } };
+
+      beforeEach(() => {
+        graph.addEdge(edge);
+      });
+
+      it('should replace the whole edge', () => {
+        graph.updateEdge({ ...edge, type: 'LIKES', properties: { since: '2021' } });
+
+        expect(graph.getEdge('e1')).toEqual({ ...edge, type: 'LIKES', properties: { since: '2021' } });
+        expect(graph.edgeCount).toBe(1);
+      });
+
+      it('should move the edge to another node', () => {
+        graph.updateEdge({ ...edge, target: 'p3' });
+
+        expect(graph.findPath('p1', 'p3')).toEqual(['p1', 'p3']);
+        expect(graph.findPath('p1', 'p2')).toBeNull();
+      });
+
+      it.each([
+        ['edge', { id: 'missing' }, 'Edge'],
+        ['source node', { source: 'missing' }, 'Source node'],
+        ['target node', { target: 'missing' }, 'Target node'],
+      ])('should throw and change nothing if the %s does not exist', (_name, change, subject) => {
+        expect(() => graph.updateEdge({ ...edge, ...change, properties: {} })).toThrow(
+          `${subject} with id "missing" does not exist`
+        );
+        expect(graph.findEdges()).toEqual([edge]);
       });
     });
 
@@ -498,6 +562,34 @@ describe('Graph', () => {
           })
         ).toThrow();
       });
+    });
+  });
+
+  describe.each([true, false])('updates that do not match a schema (strict: %s)', (strictValidation) => {
+    const node = { id: 'p1', type: 'Person', properties: { name: 'Alice' } };
+    const edge = { id: 'e1', type: 'WORKS_AT', source: 'p1', target: 'p1', properties: { role: 'CEO' } };
+    const newNode = { ...node, properties: { name: 1 } };
+    const newEdge = { ...edge, properties: { role: 1 } };
+
+    beforeEach(() => {
+      graph = new Graph({ strictValidation });
+      graph.registerSchema('Person', personSchema);
+      graph.registerEdgeSchema('WORKS_AT', worksAtSchema);
+      graph.addNode(node);
+      graph.addEdge(edge);
+    });
+
+    it(strictValidation ? 'should be rejected and change nothing' : 'should be accepted', () => {
+      if (strictValidation) {
+        expect(() => graph.updateNode(newNode)).toThrow(ValidationError);
+        expect(() => graph.updateEdge(newEdge)).toThrow(ValidationError);
+      } else {
+        graph.updateNode(newNode);
+        graph.updateEdge(newEdge);
+      }
+
+      expect(graph.getNode('p1')).toBe(strictValidation ? node : newNode);
+      expect(graph.getEdge('e1')).toBe(strictValidation ? edge : newEdge);
     });
   });
 
@@ -971,6 +1063,18 @@ describe('Graph import with schemas', () => {
     expect(() => graph.import(bundle(content))).toThrow("node 'p'");
     expect(() => graph.import(bundle(content), { importSchemas: true })).toThrow("node 'q'");
     expect(graph.import(bundle(content), { importSchemas: true, merge: true }).nodesImported).toBe(2);
+  });
+
+  it('replacing import keeps registered schemas unless the bundle has a schemas field', () => {
+    const graph = new Graph();
+    graph.registerSchema('P', named);
+    graph.registerEdgeSchema('K', named);
+
+    graph.import(bundle({}), { importSchemas: true });
+    expect([graph.hasSchema('P'), graph.hasEdgeSchema('K')]).toEqual([true, true]);
+
+    graph.import(bundle({ schemas: {} }), { importSchemas: true });
+    expect([graph.hasSchema('P'), graph.hasEdgeSchema('K')]).toEqual([false, false]);
   });
 
   it('non-strict import still accepts data that does not match a schema', () => {
