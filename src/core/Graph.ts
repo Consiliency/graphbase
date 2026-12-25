@@ -101,7 +101,7 @@ export interface ImportOptions {
    * Import schemas from the bundle into the graph's registry.
    * Without `merge`, they replace all registered schemas. A bundle with no
    * `schemas` field keeps the registered ones, because `export()` omits schemas
-   * by default. `schemas: {}` clears them.
+   * by default. Without `merge`, `schemas: {}` clears them.
    * @default false
    */
   importSchemas?: boolean;
@@ -133,8 +133,9 @@ export interface ImportOptions {
  * - Bundle: Import/export to JSON format
  *
  * Graph keeps the objects you add or import, not copies, and returns those same
- * objects. Do not edit `id`, `type`, `source` or `target` in place. Pass a new
- * object to `updateNode` or `updateEdge` instead.
+ * objects. Do not edit `id`, `type`, `source` or `target` in place, and note that
+ * editing `properties` in place skips strict validation. Pass a new object to
+ * `updateNode` or `updateEdge` instead.
  *
  * @example
  * ```typescript

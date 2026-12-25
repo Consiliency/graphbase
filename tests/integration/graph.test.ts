@@ -565,7 +565,7 @@ describe('Graph', () => {
     });
   });
 
-  describe.each([true, false])('updates that do not match a schema (strict: %s)', (strictValidation) => {
+  describe.each([true, false])('updates to types with a schema (strict: %s)', (strictValidation) => {
     const node = { id: 'p1', type: 'Person', properties: { name: 'Alice' } };
     const edge = { id: 'e1', type: 'WORKS_AT', source: 'p1', target: 'p1', properties: { role: 'CEO' } };
     const newNode = { ...node, properties: { name: 1 } };
@@ -579,7 +579,7 @@ describe('Graph', () => {
       graph.addEdge(edge);
     });
 
-    it(strictValidation ? 'should be rejected and change nothing' : 'should be accepted', () => {
+    it(`should ${strictValidation ? 'reject' : 'accept'} updates that do not match the schema`, () => {
       if (strictValidation) {
         expect(() => graph.updateNode(newNode)).toThrow(ValidationError);
         expect(() => graph.updateEdge(newEdge)).toThrow(ValidationError);
@@ -590,6 +590,17 @@ describe('Graph', () => {
 
       expect(graph.getNode('p1')).toBe(strictValidation ? node : newNode);
       expect(graph.getEdge('e1')).toBe(strictValidation ? edge : newEdge);
+    });
+
+    it('should accept updates that match the schema', () => {
+      const renamed = { ...node, properties: { name: 'Bob' } };
+      const promoted = { ...edge, properties: { role: 'CTO' } };
+
+      graph.updateNode(renamed);
+      graph.updateEdge(promoted);
+
+      expect(graph.getNode('p1')).toBe(renamed);
+      expect(graph.getEdge('e1')).toBe(promoted);
     });
   });
 
