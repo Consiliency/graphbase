@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- `Graph.updateNode` and `Graph.updateEdge` replace the whole node or edge that
+  has the same ID. Properties are not merged. A node keeps its edges, and an edge
+  may change its type, source and target. With `strictValidation`, the new
+  properties are checked first.
+
 ### Fixed
 
 - Canonicalization now preserves an own JSON `__proto__` key as an enumerable
@@ -26,8 +33,9 @@
   that type was validated first. Reference it through the registered schema, as in
   `https://example.com/person.json#/$defs/address`. Nor can `$schema` name
   another registered schema.
-- A schema that fails its own check, such as one with an unsupported `$schema`, now
-  fails every time. Only the first validation failed before.
+- A schema that fails its own check now fails every time. Some, such as those with
+  an unsupported `$schema`, failed only on the first validation before. Others
+  already failed every time.
 - Export now writes values with a `toJSON` method, such as dates, as
   `JSON.stringify` does. Dates were exported as `{}`, so their contents were
   lost. Other such values were exported as their raw fields. Stored bundles and
@@ -50,6 +58,9 @@
   properties are checked only with `strictValidation: true`, and relationships
   are recorded but not enforced.
 - Updated the roadmap to show which Phase 1 criteria are still open.
+- Documented that `Graph` keeps the caller's objects, that property filters
+  compare with `===`, and that importing a bundle without `schemas` keeps the
+  registered schemas.
 
 ### Security
 

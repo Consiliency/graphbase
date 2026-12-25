@@ -434,8 +434,8 @@ function validateBundle(bundle: Bundle): ValidationResult;
 
 **Acceptance Criteria**:
 - [x] Graph class instantiates with storage backend selection
-- [ ] Provides methods for all node operations (add, get, update, delete, find) *(open: `Graph` has no update method; `Storage` does.)*
-- [ ] Provides methods for all edge operations (add, get, update, delete, find) *(open: `Graph` has no update method; `Storage` does.)*
+- [x] Provides methods for all node operations (add, get, update, delete, find)
+- [x] Provides methods for all edge operations (add, get, update, delete, find)
 - [x] Integrates schema registration and validation
 - [x] Provides query and traversal methods
 - [x] Provides import/export methods

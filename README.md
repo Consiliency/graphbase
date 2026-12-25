@@ -77,7 +77,7 @@ const bundle = graph.export({ includeSchemas: true });
 console.log({ people: people.length, friends, reachable, path, version: bundle.version });
 ```
 
-By default (`strictValidation: false`), `addNode` and `addEdge` do not check properties against schemas. In strict mode, `import()` checks bundle properties too. Formats such as `email` are checked only with `validateFormats: true` as well.
+By default (`strictValidation: false`), `addNode`, `addEdge`, `updateNode` and `updateEdge` do not check properties against schemas. In strict mode, `import()` checks bundle properties too. Formats such as `email` are checked only with `validateFormats: true` as well.
 
 ## Use Cases
 
@@ -100,7 +100,6 @@ By default (`strictValidation: false`), `addNode` and `addEdge` do not check pro
 - Data lives in memory only.
 - Each traversal step scans every edge, so traversing a large graph is slow. See the [benchmarks](docs/benchmarks.md), and measure with your own data.
 - Relationship constraints are recorded but not enforced, and exports leave them out.
-- `Graph` has no update method.
 
 See the [roadmap](specs/ROADMAP.md) for the status of each Phase 1 criterion.
 

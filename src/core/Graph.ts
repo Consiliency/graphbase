@@ -34,8 +34,8 @@ import { assertValidBundle } from '../bundle/importer.js';
  */
 export interface GraphOptions {
   /**
-   * When true, `addNode`, `addEdge` and `import` throw if a type has no
-   * registered schema or the properties do not match it.
+   * When true, `addNode`, `addEdge`, `updateNode`, `updateEdge` and `import`
+   * throw if a type has no registered schema or the properties do not match it.
    * When false (default), they do not check properties, even for types that
    * have a schema.
    * @default false
@@ -99,6 +99,9 @@ export interface ExportOptions {
 export interface ImportOptions {
   /**
    * Import schemas from the bundle into the graph's registry.
+   * Without `merge`, they replace all registered schemas. A bundle with no
+   * `schemas` field keeps the registered ones, because `export()` omits schemas
+   * by default. Without `merge`, `schemas: {}` clears them.
    * @default false
    */
   importSchemas?: boolean;
@@ -128,6 +131,11 @@ export interface ImportOptions {
  * - Schema: JSON Schema validation for properties
  * - Operations: Graph traversal and path finding
  * - Bundle: Import/export to JSON format
+ *
+ * Graph keeps the objects you add or import, not copies, and returns those same
+ * objects. Do not edit `id`, `type`, `source` or `target` in place, and note that
+ * editing `properties` in place skips strict validation. Pass a new object to
+ * `updateNode` or `updateEdge` instead.
  *
  * @example
  * ```typescript
@@ -259,6 +267,10 @@ export class Graph {
    * @param id - The node ID to look up
    * @returns The node if found, undefined otherwise
    *
+   * @remarks
+   * This is the stored object, not a copy. To change it, pass a new object to
+   * `updateNode`.
+   *
    * @example
    * ```typescript
    * const node = graph.getNode('person-1');
@@ -269,6 +281,38 @@ export class Graph {
    */
   getNode(id: string): Node<Record<string, unknown>> | undefined {
     return this.storage.getNode(id);
+  }
+
+  /**
+   * Replaces the node that has the same ID.
+   *
+   * @param node - The new node
+   * @throws Error if the node doesn't exist
+   * @throws ValidationError if validation fails in strict mode
+   *
+   * @remarks
+   * The whole node is replaced: properties are not merged. The node keeps its
+   * edges, even if its type changes. If this throws, the stored node is not
+   * replaced.
+   *
+   * Pass a new object, as in the example. Editing the object from `getNode`
+   * changes the graph at once, even if validation then rejects it.
+   *
+   * @example
+   * ```typescript
+   * const node = graph.getNode('person-1');
+   * if (node) {
+   *   graph.updateNode({ ...node, properties: { ...node.properties, age: 31 } });
+   * }
+   * ```
+   */
+  updateNode<T extends Record<string, unknown>>(node: Node<T>): void {
+    // Validate if strict mode is enabled
+    if (this.strictValidation) {
+      this.validator.validateNodeOrThrow(node as Node<Record<string, unknown>>);
+    }
+
+    this.storage.updateNode(node);
   }
 
   /**
@@ -296,6 +340,10 @@ export class Graph {
    *
    * @param filter - Optional filter criteria
    * @returns Array of matching nodes
+   *
+   * @remarks
+   * Property values are compared with `===`, so arrays and objects match only by
+   * reference.
    *
    * @example
    * ```typescript
@@ -370,6 +418,10 @@ export class Graph {
    * @param id - The edge ID to look up
    * @returns The edge if found, undefined otherwise
    *
+   * @remarks
+   * This is the stored object, not a copy. To change it, pass a new object to
+   * `updateEdge`.
+   *
    * @example
    * ```typescript
    * const edge = graph.getEdge('edge-1');
@@ -380,6 +432,39 @@ export class Graph {
    */
   getEdge(id: string): Edge<Record<string, unknown>> | undefined {
     return this.storage.getEdge(id);
+  }
+
+  /**
+   * Replaces the edge that has the same ID.
+   *
+   * @param edge - The new edge
+   * @throws Error if the edge doesn't exist
+   * @throws Error if source or target node doesn't exist
+   * @throws ValidationError if validation fails in strict mode
+   *
+   * @remarks
+   * The whole edge is replaced: properties are not merged. Its type, source and
+   * target may change. If this throws, the stored edge is not replaced.
+   *
+   * Pass a new object, as in the example. Editing the object from `getEdge`
+   * changes the graph at once, even if validation then rejects it.
+   *
+   * @example
+   * ```typescript
+   * const edge = graph.getEdge('edge-1');
+   * if (edge) {
+   *   graph.updateEdge({ ...edge, target: 'person-3' });
+   * }
+   * ```
+   */
+  updateEdge<T extends Record<string, unknown>>(edge: Edge<T>): void {
+    // Validate edge properties if strict mode is enabled
+    if (this.strictValidation) {
+      this.validator.validateEdgeOrThrow(edge as Edge<Record<string, unknown>>);
+    }
+
+    // The storage layer will throw if the edge or its source/target nodes don't exist
+    this.storage.updateEdge(edge);
   }
 
   /**
@@ -404,6 +489,10 @@ export class Graph {
    *
    * @param filter - Optional filter criteria
    * @returns Array of matching edges
+   *
+   * @remarks
+   * Property values are compared with `===`, so arrays and objects match only by
+   * reference.
    *
    * @example
    * ```typescript
