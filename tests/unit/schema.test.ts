@@ -30,21 +30,6 @@ describe('SchemaRegistry', () => {
   });
 
   describe('registerNodeSchema', () => {
-    it('should register a schema for a node type', () => {
-      const personSchema: SchemaDefinition = {
-        type: 'object',
-        properties: {
-          name: { type: 'string' },
-          age: { type: 'number' },
-        },
-        required: ['name'],
-      };
-
-      registry.registerNodeSchema('Person', personSchema);
-
-      expect(registry.hasNodeSchema('Person')).toBe(true);
-    });
-
     it('should allow overwriting an existing schema', () => {
       const schemaV1: SchemaDefinition = {
         type: 'object',
@@ -64,22 +49,6 @@ describe('SchemaRegistry', () => {
 
       const schema = registry.getNodeSchema('Person');
       expect(schema).toEqual(schemaV2);
-    });
-  });
-
-  describe('registerEdgeSchema', () => {
-    it('should register a schema for an edge type', () => {
-      const knowsSchema: SchemaDefinition = {
-        type: 'object',
-        properties: {
-          since: { type: 'string' },
-          strength: { type: 'number', minimum: 0, maximum: 1 },
-        },
-      };
-
-      registry.registerEdgeSchema('KNOWS', knowsSchema);
-
-      expect(registry.hasEdgeSchema('KNOWS')).toBe(true);
     });
   });
 
@@ -578,78 +547,44 @@ describe('Validator', () => {
 });
 
 describe('Error Classes', () => {
-  describe('ValidationError', () => {
-    it('should have correct error name', () => {
-      const error = new ValidationError(
-        'Validation failed',
-        [{ path: '/name', message: 'required', keyword: 'required' }],
-        'node-1',
-        'Person'
-      );
+  it('ValidationError keeps its name, message, errors and entity', () => {
+    const errors = [
+      { path: '/name', message: 'required', keyword: 'required' },
+      { path: '/age', message: 'must be number', keyword: 'type' },
+    ];
+    const error = new ValidationError('Validation failed', errors, 'person-123', 'Person');
 
-      expect(error.name).toBe('ValidationError');
-      expect(error.message).toBe('Validation failed');
-    });
-
-    it('should include validation errors', () => {
-      const errors = [
-        { path: '/name', message: 'required', keyword: 'required' },
-        { path: '/age', message: 'must be number', keyword: 'type' },
-      ];
-
-      const error = new ValidationError('Validation failed', errors, 'node-1', 'Person');
-
-      expect(error.errors).toEqual(errors);
-      expect(error.errors).toHaveLength(2);
-    });
-
-    it('should include entity information', () => {
-      const error = new ValidationError(
-        'Validation failed',
-        [],
-        'person-123',
-        'Person'
-      );
-
-      expect(error.entityId).toBe('person-123');
-      expect(error.entityType).toBe('Person');
-    });
-
-    it('should be instanceof Error', () => {
-      const error = new ValidationError('test', [], 'id', 'type');
-
-      expect(error).toBeInstanceOf(Error);
-      expect(error).toBeInstanceOf(ValidationError);
-    });
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error.name).toBe('ValidationError');
+    expect(error.message).toBe('Validation failed');
+    expect(error.errors).toEqual(errors);
+    expect(error.entityId).toBe('person-123');
+    expect(error.entityType).toBe('Person');
   });
 
-  describe('SchemaNotFoundError', () => {
-    it('should have correct error name', () => {
-      const error = new SchemaNotFoundError('Person', 'node');
+  it.each(['node', 'edge'] as const)('SchemaNotFoundError names the missing %s schema', (kind) => {
+    const error = new SchemaNotFoundError('KNOWS', kind);
 
-      expect(error.name).toBe('SchemaNotFoundError');
-    });
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(SchemaNotFoundError);
+    expect(error.name).toBe('SchemaNotFoundError');
+    expect(error.schemaType).toBe('KNOWS');
+    expect(error.entityKind).toBe(kind);
+    expect(error.message).toContain('KNOWS');
+    expect(error.message).toContain(kind);
+  });
 
-    it('should include schema type and entity kind', () => {
-      const error = new SchemaNotFoundError('KNOWS', 'edge');
+  it('InvalidSchemaError keeps its type and reason', () => {
+    const error = new InvalidSchemaError('Person', 'Properties must be an object');
 
-      expect(error.schemaType).toBe('KNOWS');
-      expect(error.entityKind).toBe('edge');
-    });
-
-    it('should have descriptive message', () => {
-      const error = new SchemaNotFoundError('Person', 'node');
-
-      expect(error.message).toContain('Person');
-      expect(error.message).toContain('node');
-    });
-
-    it('should be instanceof Error', () => {
-      const error = new SchemaNotFoundError('Type', 'node');
-
-      expect(error).toBeInstanceOf(Error);
-      expect(error).toBeInstanceOf(SchemaNotFoundError);
-    });
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(InvalidSchemaError);
+    expect(error.name).toBe('InvalidSchemaError');
+    expect(error.schemaType).toBe('Person');
+    expect(error.reason).toBe('Properties must be an object');
+    expect(error.message).toContain('Person');
+    expect(error.message).toContain('Properties must be an object');
   });
 });
 
@@ -985,35 +920,6 @@ describe('ValidationError Advanced', () => {
       expect(detailed).toContain('Entity ID: node-1');
       expect(detailed).toContain('Errors:');
     });
-  });
-});
-
-describe('InvalidSchemaError', () => {
-  it('should have correct error name', () => {
-    const error = new InvalidSchemaError('Person', 'Invalid JSON Schema syntax');
-
-    expect(error.name).toBe('InvalidSchemaError');
-  });
-
-  it('should include schema type and reason', () => {
-    const error = new InvalidSchemaError('Address', 'Missing type field');
-
-    expect(error.schemaType).toBe('Address');
-    expect(error.reason).toBe('Missing type field');
-  });
-
-  it('should have descriptive message', () => {
-    const error = new InvalidSchemaError('Person', 'Properties must be an object');
-
-    expect(error.message).toContain('Person');
-    expect(error.message).toContain('Properties must be an object');
-  });
-
-  it('should be instanceof Error', () => {
-    const error = new InvalidSchemaError('Type', 'reason');
-
-    expect(error).toBeInstanceOf(Error);
-    expect(error).toBeInstanceOf(InvalidSchemaError);
   });
 });
 

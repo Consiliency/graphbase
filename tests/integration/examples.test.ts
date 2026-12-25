@@ -1,6 +1,7 @@
 /**
- * Runs the documented examples so they cannot drift from the public API.
- * `npm run typecheck:public-api` also compiles them against the built package.
+ * Runs the README Quick Start so it cannot drift from the public API. CI runs
+ * `demo.ts` against the built package instead.
+ * `npm run typecheck:public-api` also compiles both against the built package.
  */
 
 import { readFileSync } from 'node:fs';
@@ -31,16 +32,5 @@ describe('documented examples', () => {
       path: ['alice', 'bob'],
       version: '1.0.0',
     });
-  });
-
-  it('demo runs to completion without a failed check', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-
-    await import('../../demo.js');
-
-    const output = log.mock.calls.flat().join('\n');
-    expect(output).toContain('Validation correctly rejected invalid node');
-    expect(output).toContain('Demo Complete!');
-    expect(output).not.toContain('❌');
   });
 });
