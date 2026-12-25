@@ -5,7 +5,7 @@
  * @module core/Graph
  */
 
-import type { Node, Edge, Relationship, NodeFilter, EdgeFilter } from '../types/index.js';
+import type { Node, Edge, GraphData, Relationship, NodeFilter, EdgeFilter } from '../types/index.js';
 import type { SchemaDefinition, ValidationResult, ValidatorOptions } from '../schema/index.js';
 import { SchemaRegistry, Validator } from '../schema/index.js';
 import type { Storage } from '../storage/index.js';
@@ -14,9 +14,12 @@ import {
   findNodes as opsFindNodes,
   findEdges as opsFindEdges,
   traverse as opsTraverse,
+  neighbors as opsNeighbors,
+  degree as opsDegree,
   findPath as opsFindPath,
+  subgraph as opsSubgraph,
 } from '../operations/index.js';
-import type { TraverseOptions, FindPathOptions } from '../operations/index.js';
+import type { TraverseDirection, TraverseOptions, FindPathOptions } from '../operations/index.js';
 import type { Bundle, BundleSchemas, ExportOptions as BundleExportOptions, ImportOptions as BundleImportOptions, ImportResult } from '../bundle/index.js';
 import { BundleImportError, exportBundle, importBundle } from '../bundle/index.js';
 import { assertValidBundle } from '../bundle/importer.js';
@@ -659,6 +662,45 @@ export class Graph {
   }
 
   /**
+   * Finds the nodes that share an edge with a node.
+   *
+   * @param nodeId - The node ID
+   * @param direction - Which edges to follow (default: outgoing)
+   * @returns Array of node IDs without repeats. A node with an edge to itself is
+   * its own neighbor
+   * @throws Error if the node doesn't exist
+   *
+   * @example
+   * ```typescript
+   * const follows = graph.neighbors('person-1');
+   * const followers = graph.neighbors('person-1', TraverseDirection.Incoming);
+   * ```
+   */
+  neighbors(nodeId: string, direction?: TraverseDirection): string[] {
+    return opsNeighbors(this.storage, nodeId, direction);
+  }
+
+  /**
+   * Counts the edges of a node.
+   *
+   * @param nodeId - The node ID
+   * @param direction - Which edges to count (default: outgoing)
+   * @returns The number of edges
+   * @throws Error if the node doesn't exist
+   *
+   * @remarks
+   * With `TraverseDirection.Both`, an edge from a node to itself counts twice.
+   *
+   * @example
+   * ```typescript
+   * const connections = graph.degree('person-1', TraverseDirection.Both);
+   * ```
+   */
+  degree(nodeId: string, direction?: TraverseDirection): number {
+    return opsDegree(this.storage, nodeId, direction);
+  }
+
+  /**
    * Finds the shortest path between two nodes.
    *
    * @param sourceId - The source node ID
@@ -679,6 +721,30 @@ export class Graph {
    */
   findPath(sourceId: string, targetId: string, options?: FindPathOptions): string[] | null {
     return opsFindPath(this.storage, sourceId, targetId, options);
+  }
+
+  /**
+   * Copies some of the nodes, and the edges between them.
+   *
+   * @param nodeIds - The IDs of the nodes to include. Unknown IDs are ignored
+   * @returns The copied nodes and edges
+   *
+   * @remarks
+   * Class instances in properties are shared, not copied.
+   *
+   * Add a `version` to import the result as a bundle, as in the example. It has no
+   * schemas, and it is not in the canonical form that `export()` writes. For that,
+   * import it into a new graph and export that graph.
+   *
+   * @example
+   * ```typescript
+   * const nearby = graph.subgraph(graph.traverse('person-1', { maxDepth: 2 }));
+   * const other = new Graph();
+   * other.import({ version: BUNDLE_VERSION, ...nearby });
+   * ```
+   */
+  subgraph(nodeIds: string[]): GraphData {
+    return opsSubgraph(this.storage, nodeIds);
   }
 
   // ============================================================
