@@ -26,6 +26,8 @@
   that type was validated first. Reference it through the registered schema, as in
   `https://example.com/person.json#/$defs/address`. Nor can `$schema` name
   another registered schema.
+- A schema that fails its own check, such as one with an unsupported `$schema`, now
+  fails every time. Only the first validation failed before.
 - Export now writes values with a `toJSON` method, such as dates, as
   `JSON.stringify` does. Dates were exported as `{}`, so their contents were
   lost. Other such values were exported as their raw fields. Stored bundles and

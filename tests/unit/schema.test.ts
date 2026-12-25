@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
+import { Graph } from '../../src/core/Graph.js';
 import {
   SchemaRegistry,
   Validator,
@@ -1351,6 +1352,67 @@ describe('Schema replacement', () => {
     expect(changing.validateNode(order)).toEqual({ valid: true, errors: [] });
     expect(order.properties).toEqual({ count: 12, item: {} });
     expect(changing.validateNode(node('Order', { count: '5' })).errors[0].keyword).toBe('minimum');
+  });
+
+  it.each([[['Person', 'Company']], [['Company', 'Person']], [['Deal', 'Person', 'Company', 'Deal']]])(
+    'treats shared parts of schemas that reference each other the same way in the order %s',
+    (order) => {
+      const changing = new Validator(registry, { coerceTypes: true, useDefaults: true });
+      const part = (name: string) => ({ $ref: `https://example.com/company.json#/$defs/${name}` });
+      const person = { $ref: 'https://example.com/person.json' };
+      registry.registerNodeSchema('Person', {
+        $id: person.$ref,
+        type: 'object',
+        properties: {
+          contact: { anyOf: [part('phone'), part('email')] },
+          level: { ...part('level'), enum: [7] },
+        },
+      });
+      registry.registerNodeSchema('Company', {
+        $id: 'https://example.com/company.json',
+        type: 'object',
+        properties: { buyer: person },
+        $defs: {
+          phone: { type: 'object', properties: { country: { default: 'US' } }, required: ['number'] },
+          email: { type: 'object', properties: { address: {} }, additionalProperties: false },
+          level: { type: 'integer' },
+        },
+      });
+      registry.registerNodeSchema('Deal', { properties: { support: part('phone'), buyer: person } });
+
+      for (const type of order) {
+        const data = { contact: { address: 'a@x' }, level: '7' };
+        const checked = node(type, type === 'Person' ? data : { buyer: data });
+        expect(changing.validateNode(checked)).toEqual({ valid: true, errors: [] });
+        expect(data).toEqual({ contact: { address: 'a@x' }, level: 7 });
+      }
+    }
+  );
+
+  it("treats a schema's own alias of another schema as AJV does", () => {
+    const changing = new Validator(registry, { coerceTypes: true });
+    registry.registerNodeSchema('Count', { $id: 'https://example.com/count.json', $defs: { n: { type: 'integer' } } });
+    registry.registerNodeSchema('Order', {
+      $id: 'https://example.com/order.json',
+      $defs: { count: { $ref: 'count.json#/$defs/n' } },
+      properties: { count: { $ref: '#/$defs/count', enum: [7] } },
+    });
+    registry.registerNodeSchema('Basket', { properties: { order: { $ref: 'https://example.com/order.json' } } });
+
+    expect(changing.validateNode(node('Order', { count: '7' })).errors).toEqual([]);
+    expect(changing.validateNode(node('Basket', { order: { count: '7' } })).errors).toEqual([]);
+  });
+
+  it('applies a replaced edge schema to types that reference it', () => {
+    const since = { $id: 'https://example.com/since.json', type: 'object' };
+    const graph = new Graph({ strictValidation: true });
+    graph.registerEdgeSchema('SINCE', since);
+    graph.registerSchema('Person', { properties: { since: { $ref: since.$id } } });
+    graph.addNode(node('Person', { since: {} }));
+
+    graph.registerEdgeSchema('SINCE', { ...since, required: ['year'] });
+
+    expect(() => graph.addNode({ ...node('Person', { since: {} }), id: 'other' })).toThrow('Validation failed');
   });
 
   it('reports references that only lead back to each other', () => {
