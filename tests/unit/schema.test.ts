@@ -1317,6 +1317,58 @@ describe('Schema replacement', () => {
     expect(order.properties).toEqual({ count: 5 });
   });
 
+  // AJV checks the coerced value, and skips defaults in anyOf, only where it replaces a reference
+  it.each([
+    ['an alias', '#/$defs/alias'],
+    ['an alias of another schema', '#/$defs/far'],
+    ['an anchor', '#named'],
+    ['a schema with an embedded $id', '#/$defs/embedded'],
+    ['a schema with a property named $id', '#/$defs/property'],
+  ])('treats a reference to %s as AJV does', (_name, ref) => {
+    const changing = new Validator(registry, { coerceTypes: true, useDefaults: true });
+    const base = 'https://example.com/shapes.json';
+    const shape = { type: ['integer', 'object'], properties: { size: { default: 1 } }, required: ['name'] };
+    registry.registerNodeSchema('Other', { $id: 'https://example.com/other.json', $defs: { shape } });
+    registry.registerNodeSchema('Shapes', {
+      $id: base,
+      $defs: {
+        shape,
+        alias: { $ref: '#/$defs/shape' },
+        far: { $ref: 'other.json#/$defs/shape' },
+        named: { $anchor: 'named', ...shape },
+        embedded: { ...shape, properties: { size: { $id: 'size.json', default: 1 } } },
+        property: { ...shape, properties: { ...shape.properties, $id: { type: 'string' } } },
+      },
+    });
+    registry.registerNodeSchema('Order', {
+      properties: {
+        count: { $ref: base + ref, minimum: 10 },
+        item: { anyOf: [{ $ref: base + ref }, { type: 'object' }] },
+      },
+    });
+
+    const order = node('Order', { count: '12', item: {} });
+    expect(changing.validateNode(order)).toEqual({ valid: true, errors: [] });
+    expect(order.properties).toEqual({ count: 12, item: {} });
+    expect(changing.validateNode(node('Order', { count: '5' })).errors[0].keyword).toBe('minimum');
+  });
+
+  it('reports references that only lead back to each other', () => {
+    const alias = (name: string, target: string) =>
+      registry.registerNodeSchema(name, {
+        $id: `https://example.com/${name}.json`,
+        $defs: { a: { $ref: `${target}.json#/$defs/a` } },
+      });
+    alias('one', 'two');
+    alias('two', 'three');
+    alias('three', 'one');
+    registry.registerNodeSchema('Person', {
+      properties: { x: { $ref: 'https://example.com/one.json#/$defs/a' } },
+    });
+
+    expect(validator.validateNode(node('Person', { x: 1 })).errors[0].message).toContain("can't resolve reference");
+  });
+
   it('fails every time when a referenced schema cannot compile', () => {
     registry.registerNodeSchema('Broken', { $id: 'https://example.com/broken.json', $ref: 'missing' });
     registry.registerNodeSchema('Person', { properties: { x: { $ref: 'https://example.com/broken.json' } } });
