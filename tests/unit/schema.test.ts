@@ -10,7 +10,7 @@
  * - Custom error classes
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import {
   SchemaRegistry,
   Validator,
@@ -1129,29 +1129,59 @@ describe('Schema replacement', () => {
     registry.registerNodeSchema('Slip', { $id: 'http://json-schema.org/draft-07/schema#', type: 'object' });
     registry.registerNodeSchema('P', strictSchema);
 
-    validator.validateNode(node('Slip'));
+    // Reported every time, not only on the first attempt
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(validator.validateNode(node('Slip')).valid).toBe(false);
+    }
 
     expect(validator.validateNode(node('P', { name: 'A' }))).toEqual({ valid: true, errors: [] });
   });
 
-  it('compiles a chain of referencing schemas once each', () => {
-    const count = 40;
+  it('resolves chained and mutual references', () => {
     const id = (n: number) => `https://example.com/chain-${n}.json`;
-    for (let n = 0; n < count; n++) {
+    for (let n = 0; n < 5; n++) {
       registry.registerNodeSchema(`T${n}`, {
         $id: id(n),
         type: 'object',
-        properties: n === 0 ? { name: { type: 'string' } } : { next: { $ref: id(n - 1) } },
+        properties: { name: { type: 'string' }, next: { $ref: id((n + 1) % 5) } },
       });
     }
-    const { ajv } = validator as unknown as { ajv: { addSchema: (...args: unknown[]) => unknown } };
-    const addSchema = vi.spyOn(ajv, 'addSchema');
 
-    for (let n = count - 1; n >= 0; n--) {
-      expect(validator.validateNode(node(`T${n}`)).valid).toBe(true);
+    for (const type of ['T0', 'T3']) {
+      expect(validator.validateNode(node(type, { next: { next: { next: {} } } })).valid).toBe(true);
+      expect(validator.validateNode(node(type, { next: { next: { name: 1 } } })).errors[0].path).toBe('/next/next/name');
+    }
+  });
+
+  it('stops resolving an $id that is no longer registered', () => {
+    const address = { $id: 'https://example.com/v1.json', type: 'object' };
+    registry.registerNodeSchema('Address', address);
+    registry.registerNodeSchema('Person', { type: 'object', properties: { home: { $ref: address.$id } } });
+    expect(validator.validateNode(node('Person')).valid).toBe(true);
+
+    registry.registerNodeSchema('Address', { ...address, $id: 'https://example.com/v2.json' });
+    validator.clearCache();
+
+    expect(validator.validateNode(node('Person')).errors[0].message).toContain("can't resolve reference");
+  });
+
+  it('is not affected by schemas that a type does not reference', () => {
+    const x = (required: string) => ({ $id: 'https://example.com/x.json', type: 'object', required: [required] });
+    const embeds = (schema: object) => ({
+      type: 'object',
+      properties: { x: { $ref: 'https://example.com/x.json' } },
+      $defs: { x: schema },
+    });
+    registry.registerNodeSchema('A', embeds(x('a')));
+    registry.registerNodeSchema('B', embeds(x('b')));
+    registry.registerNodeSchema('X', x('other'));
+
+    for (const type of ['X', 'A', 'B', 'A']) {
+      validator.validateNode(node(type));
     }
 
-    expect(addSchema).toHaveBeenCalledTimes(count);
-    expect(validator.validateNode(node('T1', { next: { name: 1 } })).errors[0].path).toBe('/next/name');
+    expect(validator.validateNode(node('A', { x: { a: 1 } }))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(node('A', { x: { b: 1 } })).valid).toBe(false);
+    expect(validator.validateNode(node('B', { x: { b: 1 } }))).toEqual({ valid: true, errors: [] });
   });
 });

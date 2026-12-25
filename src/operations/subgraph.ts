@@ -65,7 +65,7 @@ export function subgraph(storage: Storage, nodeIds: string[]): GraphData {
       nodes.push({
         id: node.id,
         type: node.type,
-        properties: copyProperties(node.properties),
+        properties: copyProperties(node.properties ?? {}),
       });
     }
   }
@@ -82,7 +82,7 @@ export function subgraph(storage: Storage, nodeIds: string[]): GraphData {
         type: edge.type,
         source: edge.source,
         target: edge.target,
-        properties: copyProperties(edge.properties),
+        properties: copyProperties(edge.properties ?? {}),
       });
     }
   }

@@ -447,6 +447,13 @@ describe('Graph Operations', () => {
       expect(subgraph(store, ['b', 'a', 'b']).nodes.map((n) => n.id)).toEqual(['b', 'a']);
     });
 
+    it('treats missing properties as empty', () => {
+      const store = new MemoryStorage();
+      store.addNode({ id: 'a', type: 'T' } as unknown as Node);
+
+      expect(subgraph(store, ['a']).nodes[0].properties).toEqual({});
+    });
+
     it('keeps the shape of unusual nested values', () => {
       class Tags extends Array<string> {}
       const symbol = Symbol('s');

@@ -5,7 +5,7 @@
  * @module schema/validator
  */
 
-import Ajv from 'ajv';
+import Ajv, { type Options } from 'ajv';
 import addFormats from 'ajv-formats';
 import type { Node, Edge } from '../types/index.js';
 import type { SchemaRegistry } from './registry.js';
@@ -56,7 +56,7 @@ export class Validator {
   private readonly registry: SchemaRegistry;
 
   /**
-   * The AJV instance for validation.
+   * The AJV instance that checks schemas against their meta-schema.
    */
   private readonly ajv: Ajv;
 
@@ -70,16 +70,6 @@ export class Validator {
    */
   private readonly nodeValidators: Map<string, ReturnType<Ajv['compile']>>;
   private readonly edgeValidators: Map<string, ReturnType<Ajv['compile']>>;
-
-  /**
-   * IDs of AJV's own meta-schemas, which registered schemas must not replace.
-   */
-  private readonly reservedIds: Set<string>;
-
-  /**
-   * Schemas already added to AJV as `$ref` targets since the cache was cleared.
-   */
-  private readonly referenceable = new Set<SchemaDefinition>();
 
   /**
    * Creates a new Validator.
@@ -112,22 +102,7 @@ export class Validator {
       ...options,
     };
 
-    // Create AJV instance with configured options
-    this.ajv = new Ajv({
-      allErrors: true,
-      verbose: true,
-      removeAdditional: this.options.removeAdditional,
-      useDefaults: this.options.useDefaults,
-      coerceTypes: this.options.coerceTypes,
-      strict: false, // AJV's strict mode, not our validation mode
-    });
-
-    // Add format validators if requested
-    if (this.options.validateFormats) {
-      addFormats(this.ajv);
-    }
-
-    this.reservedIds = new Set([...Object.keys(this.ajv.schemas), ...Object.keys(this.ajv.refs)]);
+    this.ajv = this.createAjv();
 
     // Initialize validator caches
     this.nodeValidators = new Map();
@@ -307,14 +282,7 @@ export class Validator {
     if (!validate) {
       // Compile and cache the validator
       try {
-        this.addReferencedSchemas();
-        if (this.referenceable.has(schema)) {
-          // Added unchecked, so that a broken schema only affects its own type
-          this.ajv.validateSchema(schema, true);
-        } else {
-          this.forgetSchema(schema);
-        }
-        validate = this.ajv.compile(schema);
+        validate = this.compile(schema);
         cache.set(type, validate);
       } catch (error) {
         return {
@@ -348,45 +316,71 @@ export class Validator {
   }
 
   /**
-   * Makes registered schemas with an `$id` available to `$ref`, whichever types
-   * have been validated so far.
+   * Creates an AJV instance with this validator's options.
    */
-  private addReferencedSchemas(): void {
-    const schemas = [
-      ...this.registry.listNodeTypes().map((type) => this.registry.getNodeSchema(type)),
-      ...this.registry.listEdgeTypes().map((type) => this.registry.getEdgeSchema(type)),
-    ];
+  private createAjv(overrides: Options = {}): Ajv {
+    const ajv = new Ajv({
+      allErrors: true,
+      verbose: true,
+      removeAdditional: this.options.removeAdditional,
+      useDefaults: this.options.useDefaults,
+      coerceTypes: this.options.coerceTypes,
+      strict: false, // AJV's strict mode, not our validation mode
+      ...overrides,
+    });
 
-    for (const schema of schemas) {
-      if (typeof schema?.$id !== 'string' || schema.$id === '' || this.isReserved(schema)) {
-        continue;
-      }
-      if (this.referenceable.has(schema)) {
-        continue;
-      }
-      try {
-        this.forgetSchema(schema);
-        this.ajv.addSchema(schema, undefined, false, false);
-        this.referenceable.add(schema);
-      } catch {
-        // A broken schema is reported when its own type is validated
-      }
+    if (this.options.validateFormats) {
+      addFormats(ajv);
     }
+    return ajv;
   }
 
   /**
-   * Drops AJV's copy of a schema, which it keeps by object and by `$id`. Without
-   * this, a replacement with the same `$id` is refused and an edited object is stale.
+   * Compiles a schema together with the registered schemas it references.
+   *
+   * @remarks
+   * Each schema gets its own AJV instance, because an instance keeps every `$id`
+   * it has seen. Sharing one would let replaced or unrelated schemas affect the
+   * result, and would make it depend on the order of validation.
    */
-  private forgetSchema(schema: SchemaDefinition): void {
-    if (typeof schema === 'object' && !this.isReserved(schema)) {
-      this.ajv.removeSchema(schema);
-    }
+  private compile(schema: SchemaDefinition): ReturnType<Ajv['compile']> {
+    // Schemas are checked by the shared instance, which compiles the meta-schema once
+    const ajv = this.createAjv({ validateSchema: false });
+    const added = new Set([schema]);
+
+    const compileWithReferences = (current: SchemaDefinition): ReturnType<Ajv['compile']> => {
+      this.ajv.validateSchema(current, true);
+      for (;;) {
+        try {
+          return ajv.compile(current);
+        } catch (error) {
+          const missing =
+            error instanceof Ajv.MissingRefError ? this.findSchemaById(error.missingSchema) : undefined;
+          if (!missing || added.has(missing)) {
+            throw error;
+          }
+          // Compile the reference first, so that the next attempt can reuse it
+          added.add(missing);
+          ajv.addSchema(missing);
+          compileWithReferences(missing);
+        }
+      }
+    };
+
+    return compileWithReferences(schema);
   }
 
-  private isReserved(schema: SchemaDefinition): boolean {
-    // AJV ignores a trailing "#" or "#/" in IDs
-    return typeof schema.$id === 'string' && this.reservedIds.has(schema.$id.replace(/#\/?$/, ''));
+  /**
+   * Finds a registered schema by its `$id`. AJV ignores a trailing `#` or `#/`.
+   */
+  private findSchemaById(id: string): SchemaDefinition | undefined {
+    const matches = (schema: SchemaDefinition | undefined): boolean =>
+      typeof schema?.$id === 'string' && schema.$id.replace(/#\/?$/, '') === id;
+
+    return [
+      ...this.registry.listNodeTypes().map((type) => this.registry.getNodeSchema(type)),
+      ...this.registry.listEdgeTypes().map((type) => this.registry.getEdgeSchema(type)),
+    ].find(matches);
   }
 
   /**
@@ -422,7 +416,6 @@ export class Validator {
   clearCache(): void {
     this.nodeValidators.clear();
     this.edgeValidators.clear();
-    this.referenceable.clear();
   }
 
   /**
@@ -442,7 +435,6 @@ export class Validator {
    * ```
    */
   clearCacheForType(type: string, kind: 'node' | 'edge' | 'both' = 'both'): void {
-    this.referenceable.clear();
     if (kind === 'node' || kind === 'both') {
       this.nodeValidators.delete(type);
     }
