@@ -77,6 +77,11 @@ export class Validator {
   private readonly reservedIds: Set<string>;
 
   /**
+   * Schemas already added to AJV as `$ref` targets since the cache was cleared.
+   */
+  private readonly referenceable = new Set<SchemaDefinition>();
+
+  /**
    * Creates a new Validator.
    *
    * @param registry - The schema registry to use for lookups
@@ -303,7 +308,12 @@ export class Validator {
       // Compile and cache the validator
       try {
         this.addReferencedSchemas();
-        this.forgetSchema(schema);
+        if (this.referenceable.has(schema)) {
+          // Added unchecked, so that a broken schema only affects its own type
+          this.ajv.validateSchema(schema, true);
+        } else {
+          this.forgetSchema(schema);
+        }
         validate = this.ajv.compile(schema);
         cache.set(type, validate);
       } catch (error) {
@@ -351,9 +361,13 @@ export class Validator {
       if (typeof schema?.$id !== 'string' || schema.$id === '' || this.isReserved(schema)) {
         continue;
       }
+      if (this.referenceable.has(schema)) {
+        continue;
+      }
       try {
         this.forgetSchema(schema);
         this.ajv.addSchema(schema, undefined, false, false);
+        this.referenceable.add(schema);
       } catch {
         // A broken schema is reported when its own type is validated
       }
@@ -408,6 +422,7 @@ export class Validator {
   clearCache(): void {
     this.nodeValidators.clear();
     this.edgeValidators.clear();
+    this.referenceable.clear();
   }
 
   /**
@@ -427,6 +442,7 @@ export class Validator {
    * ```
    */
   clearCacheForType(type: string, kind: 'node' | 'edge' | 'both' = 'both'): void {
+    this.referenceable.clear();
     if (kind === 'node' || kind === 'both') {
       this.nodeValidators.delete(type);
     }

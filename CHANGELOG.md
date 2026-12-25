@@ -23,7 +23,8 @@
 - Export now writes values with a `toJSON` method, such as dates, as
   `JSON.stringify` does. Dates were exported as `{}`, so their contents were
   lost. Other such values were exported as their raw fields. Stored bundles and
-  hashes that contain any of them will differ.
+  hashes that contain any of them will differ. Schemas checked on import see the
+  exported form, so describe a date as a string.
 - With `merge: true`, bundle edges can reference nodes already in the graph.
 - `subgraph` ignores repeated IDs and no longer shares nested arrays, plain
   objects or dates with the stored graph.

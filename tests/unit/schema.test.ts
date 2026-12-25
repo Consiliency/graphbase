@@ -10,7 +10,7 @@
  * - Custom error classes
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   SchemaRegistry,
   Validator,
@@ -1132,5 +1132,26 @@ describe('Schema replacement', () => {
     validator.validateNode(node('Slip'));
 
     expect(validator.validateNode(node('P', { name: 'A' }))).toEqual({ valid: true, errors: [] });
+  });
+
+  it('compiles a chain of referencing schemas once each', () => {
+    const count = 40;
+    const id = (n: number) => `https://example.com/chain-${n}.json`;
+    for (let n = 0; n < count; n++) {
+      registry.registerNodeSchema(`T${n}`, {
+        $id: id(n),
+        type: 'object',
+        properties: n === 0 ? { name: { type: 'string' } } : { next: { $ref: id(n - 1) } },
+      });
+    }
+    const { ajv } = validator as unknown as { ajv: { addSchema: (...args: unknown[]) => unknown } };
+    const addSchema = vi.spyOn(ajv, 'addSchema');
+
+    for (let n = count - 1; n >= 0; n--) {
+      expect(validator.validateNode(node(`T${n}`)).valid).toBe(true);
+    }
+
+    expect(addSchema).toHaveBeenCalledTimes(count);
+    expect(validator.validateNode(node('T1', { next: { name: 1 } })).errors[0].path).toBe('/next/name');
   });
 });
