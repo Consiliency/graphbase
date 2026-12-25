@@ -5,7 +5,7 @@
  * @module schema/validator
  */
 
-import Ajv, { type MissingRefError, type Options } from 'ajv';
+import Ajv, { type Options } from 'ajv';
 import addFormats from 'ajv-formats';
 import type { Node, Edge } from '../types/index.js';
 import type { SchemaRegistry } from './registry.js';
@@ -346,7 +346,7 @@ export class Validator {
   private compile(schema: SchemaDefinition): ReturnType<Ajv['compile']> {
     // Schemas are checked by the shared instance, which compiles the meta-schema once
     const ajv = this.createAjv({ validateSchema: false });
-    const added = new Set([schema]);
+    const added = new Set<string>();
 
     const compileWithReferences = (current: SchemaDefinition): ReturnType<Ajv['compile']> => {
       this.ajv.validateSchema(current, true);
@@ -354,14 +354,19 @@ export class Validator {
         try {
           return ajv.compile(current);
         } catch (error) {
-          const missing =
-            error instanceof Ajv.MissingRefError ? this.findReferencedSchema(error) : undefined;
-          if (!missing || added.has(missing)) {
+          if (!(error instanceof Ajv.MissingRefError)) {
+            throw error;
+          }
+          // The name AJV looked for, which can be an encoded form of the `$id`
+          const [name, fragment] = error.missingRef.split('#');
+          const key = fragment ? error.missingSchema : name;
+          const missing = this.findSchemaById(error.missingSchema);
+          if (!missing || added.has(key)) {
             throw error;
           }
           // Compile the reference first, so that the next attempt can reuse it
-          added.add(missing);
-          ajv.addSchema(missing);
+          added.add(key);
+          ajv.addSchema(missing, key);
           compileWithReferences(missing);
         }
       }
@@ -371,14 +376,19 @@ export class Validator {
   }
 
   /**
-   * Finds the registered schema that AJV could not resolve.
+   * Finds a registered schema by its `$id`, in the normalized form AJV reports.
    */
-  private findReferencedSchema(error: MissingRefError): SchemaDefinition | undefined {
-    // `missingSchema` is percent-encoded, so an `$id` with spaces or accents matches
-    // only `missingRef`. AJV ignores a trailing `#` or `#/` in an `$id`.
-    const ids = [error.missingRef.split('#')[0], error.missingSchema];
-    const matches = (schema: SchemaDefinition | undefined): boolean =>
-      typeof schema?.$id === 'string' && ids.includes(schema.$id.replace(/#\/?$/, ''));
+  private findSchemaById(id: string): SchemaDefinition | undefined {
+    const matches = (schema: SchemaDefinition | undefined): boolean => {
+      if (typeof schema?.$id !== 'string') {
+        return false;
+      }
+      try {
+        return new Ajv.MissingRefError(this.ajv.opts.uriResolver, '', schema.$id).missingSchema === id;
+      } catch {
+        return false; // Not a valid URI
+      }
+    };
 
     return [
       ...this.registry.listNodeTypes().map((type) => this.registry.getNodeSchema(type)),
