@@ -16,7 +16,7 @@ Perfect for applications that need to model interconnected data such as knowledg
 - ✅ **Query operations** - Find nodes/edges by ID, type, or property filters
 - ✅ **Graph traversal** - BFS traversal and shortest paths
 - ✅ **Bundle import/export** - Serialize/deserialize graphs to JSON
-- ✅ **Tested** - CI runs the test suite with 80% coverage minimums
+- ✅ **Tested** - CI runs the test suite with 80% coverage minimums for each module, and checks the packed package through `import` and `require`
 
 ## Installation
 
@@ -92,12 +92,13 @@ By default (`strictValidation: false`), `addNode`, `addEdge`, `updateNode` and `
 - [Quick start](examples/quick-start.ts) - The example above as a file
 - [Original specification](plain-english-spec.md) - Requirements as first written; its example predates the final API
 - [Demo](demo.ts) - Comprehensive feature demonstration
+- [Benchmarks](docs/benchmarks.md) - Sample timings at 1K, 10K and 100K nodes, and how to run them
 
 ## Status
 
 **Phase 1 core functionality is complete.** Known limits:
 - Data lives in memory only.
-- There is no performance baseline. Each traversal step scans every edge, so measure before using large graphs.
+- Each traversal step scans every edge, so traversing a large graph is slow. See the [benchmarks](docs/benchmarks.md), and measure with your own data.
 - Relationship constraints are recorded but not enforced, and exports leave them out.
 
 See the [roadmap](specs/ROADMAP.md) for the status of each Phase 1 criterion.
