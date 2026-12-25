@@ -5,7 +5,7 @@
  * @module schema/validator
  */
 
-import Ajv from 'ajv';
+import Ajv, { type FuncKeywordDefinition, type MissingRefError, type Options } from 'ajv';
 import addFormats from 'ajv-formats';
 import type { Node, Edge } from '../types/index.js';
 import type { SchemaRegistry } from './registry.js';
@@ -16,6 +16,21 @@ import type {
   ValidatorOptions,
 } from './types.js';
 import { ValidationError } from './errors.js';
+
+type CompiledSchema = ReturnType<Ajv['compile']>;
+type KeywordValidator = ReturnType<NonNullable<FuncKeywordDefinition['compile']>>;
+
+/**
+ * The target of a reference. `validate` is set once the target has been compiled.
+ */
+interface Reference {
+  validate?: CompiledSchema;
+}
+
+/**
+ * Keyword that stands in for a referenced schema.
+ */
+const REFERENCE_KEYWORD = 'graphbase:reference';
 
 /**
  * Validator provides JSON Schema validation for nodes and edges.
@@ -56,7 +71,7 @@ export class Validator {
   private readonly registry: SchemaRegistry;
 
   /**
-   * The AJV instance for validation.
+   * The AJV instance that checks schemas against their meta-schema.
    */
   private readonly ajv: Ajv;
 
@@ -68,8 +83,13 @@ export class Validator {
   /**
    * Cache of compiled validators by schema type.
    */
-  private readonly nodeValidators: Map<string, ReturnType<Ajv['compile']>>;
-  private readonly edgeValidators: Map<string, ReturnType<Ajv['compile']>>;
+  private readonly nodeValidators: Map<string, CompiledSchema>;
+  private readonly edgeValidators: Map<string, CompiledSchema>;
+
+  /**
+   * Compiled targets of references between schemas, by the name AJV looks for.
+   */
+  private readonly references = new Map<string, Reference>();
 
   /**
    * Creates a new Validator.
@@ -102,20 +122,7 @@ export class Validator {
       ...options,
     };
 
-    // Create AJV instance with configured options
-    this.ajv = new Ajv({
-      allErrors: true,
-      verbose: true,
-      removeAdditional: this.options.removeAdditional,
-      useDefaults: this.options.useDefaults,
-      coerceTypes: this.options.coerceTypes,
-      strict: false, // AJV's strict mode, not our validation mode
-    });
-
-    // Add format validators if requested
-    if (this.options.validateFormats) {
-      addFormats(this.ajv);
-    }
+    this.ajv = this.createAjv();
 
     // Initialize validator caches
     this.nodeValidators = new Map();
@@ -295,7 +302,7 @@ export class Validator {
     if (!validate) {
       // Compile and cache the validator
       try {
-        validate = this.ajv.compile(schema);
+        validate = this.compile(schema);
         cache.set(type, validate);
       } catch (error) {
         return {
@@ -329,6 +336,141 @@ export class Validator {
   }
 
   /**
+   * Creates an AJV instance with this validator's options.
+   */
+  private createAjv(overrides: Options = {}): Ajv {
+    const ajv = new Ajv({
+      allErrors: true,
+      verbose: true,
+      removeAdditional: this.options.removeAdditional,
+      useDefaults: this.options.useDefaults,
+      coerceTypes: this.options.coerceTypes,
+      strict: false, // AJV's strict mode, not our validation mode
+      ...overrides,
+    });
+
+    if (this.options.validateFormats) {
+      addFormats(ajv);
+    }
+    return ajv;
+  }
+
+  /**
+   * Compiles a schema and every registered schema it references.
+   *
+   * @remarks
+   * Each schema is compiled in its own AJV instance, so schemas cannot affect each
+   * other through a shared `$id`. A reference to another registered schema calls
+   * the validator compiled for it.
+   */
+  private compile(schema: SchemaDefinition): CompiledSchema {
+    const pending: Array<() => void> = [];
+
+    const resolve = (error: MissingRefError): void => {
+      const { missingRef, missingSchema } = error;
+      if (this.references.has(missingRef)) {
+        return;
+      }
+      const target = this.findSchemaById(missingSchema);
+      if (!target) {
+        throw error;
+      }
+      // Compiled later, because schemas can reference each other
+      const reference: Reference = {};
+      this.references.set(missingRef, reference);
+      pending.push(() => {
+        reference.validate = missingRef.includes('#')
+          ? this.compileAlone({ $ref: missingRef }, resolve, [target, missingSchema])
+          : this.compileAlone(target, resolve);
+      });
+    };
+
+    try {
+      const validate = this.compileAlone(schema, resolve);
+      for (let next = pending.shift(); next; next = pending.shift()) {
+        next();
+      }
+      return validate;
+    } catch (error) {
+      // Some references may not have been compiled
+      this.references.clear();
+      throw error;
+    }
+  }
+
+  /**
+   * Compiles one schema, calling `resolve` for each reference to another schema.
+   *
+   * @param schema - The schema to compile
+   * @param resolve - Adds a missing reference to `references`, or throws
+   * @param container - A schema that `schema` references part of, and its name
+   */
+  private compileAlone(
+    schema: SchemaDefinition,
+    resolve: (error: MissingRefError) => void,
+    container?: [schema: SchemaDefinition, name: string]
+  ): CompiledSchema {
+    this.ajv.validateSchema(container?.[0] ?? schema, true);
+    const names = new Set<string>();
+
+    for (;;) {
+      // Start again each time: an instance keeps unfinished code from a failed attempt
+      const ajv = this.createAjv({ validateSchema: false });
+      ajv.addKeyword({ keyword: REFERENCE_KEYWORD, modifying: true, compile: this.callReference });
+      for (const name of names) {
+        ajv.addSchema({ [REFERENCE_KEYWORD]: name }, name);
+      }
+      if (container) {
+        ajv.addSchema(...container);
+      }
+      try {
+        return ajv.compile(schema);
+      } catch (error) {
+        if (!(error instanceof Ajv.MissingRefError) || names.has(error.missingRef)) {
+          throw error;
+        }
+        resolve(error);
+        names.add(error.missingRef);
+      }
+    }
+  }
+
+  /**
+   * Creates the function that validates data against a referenced schema.
+   */
+  private readonly callReference = (name: string): KeywordValidator => {
+    const reference = this.references.get(name)!;
+    const call: KeywordValidator = (data, context) => {
+      const validate = reference.validate!;
+      const valid = validate(data, context);
+      call.errors = validate.errors ?? undefined;
+      return valid;
+    };
+    return call;
+  };
+
+  /**
+   * Finds a registered schema by its `$id`, in the normalized form AJV reports.
+   */
+  private findSchemaById(id: string): SchemaDefinition | undefined {
+    const matches = (schema: SchemaDefinition | undefined): boolean => {
+      if (typeof schema?.$id !== 'string') {
+        return false;
+      }
+      try {
+        return new Ajv.MissingRefError(this.ajv.opts.uriResolver, '', schema.$id).missingSchema === id;
+      } catch {
+        return false; // Not a valid URI
+      }
+    };
+
+    return [
+      ...this.registry.listNodeTypes().map((type) => this.registry.getNodeSchema(type)),
+      ...this.registry.listEdgeTypes().map((type) => this.registry.getEdgeSchema(type)),
+    ].find(matches);
+  }
+
+  /**
    * Formats an AJV error into a human-readable message.
    *
    * @param error - The AJV error object
@@ -359,12 +501,17 @@ export class Validator {
    * ```
    */
   clearCache(): void {
+    this.references.clear();
     this.nodeValidators.clear();
     this.edgeValidators.clear();
   }
 
   /**
    * Clears the cache for a specific type.
+   *
+   * @remarks
+   * Types whose schemas reference this one keep their compiled copy. Use
+   * {@link clearCache} if any do.
    *
    * @param type - The type name to clear
    * @param kind - Whether to clear 'node', 'edge', or 'both'
@@ -376,6 +523,7 @@ export class Validator {
    * ```
    */
   clearCacheForType(type: string, kind: 'node' | 'edge' | 'both' = 'both'): void {
+    this.references.clear();
     if (kind === 'node' || kind === 'both') {
       this.nodeValidators.delete(type);
     }

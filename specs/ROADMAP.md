@@ -258,7 +258,7 @@ function validateBundle(bundle: Bundle): ValidationResult;
 - [x] Can traverse graph following edges in all directions
 - [x] Can find paths between nodes
 - [x] Can export graph to JSON bundle format
-- [ ] Can import graph from JSON bundle with validation *(open: Import checks bundle structure, not properties against schemas.)*
+- [x] Can import graph from JSON bundle with validation
 - [x] All public APIs documented with JSDoc
 - [x] README includes quick start guide with working examples
 - [ ] Performance baseline established for 1K, 10K, 100K nodes *(open: No benchmarks exist.)*
@@ -439,7 +439,7 @@ function validateBundle(bundle: Bundle): ValidationResult;
 - [x] Integrates schema registration and validation
 - [x] Provides query and traversal methods
 - [x] Provides import/export methods
-- [ ] All methods properly validated and error handling *(open: Relationships are not enforced, and import does not check properties.)*
+- [ ] All methods properly validated and error handling *(open: Relationships are not enforced.)*
 - [x] Integration tests verify complete workflows
 - [ ] API matches example usage in specification *(open: The specification example predates the final API. Use `examples/quick-start.ts`.)*
 - [x] README includes working code examples

@@ -1055,3 +1055,238 @@ describe('SchemaRegistry Size Properties', () => {
     expect(registry.edgeSchemaCount).toBe(3);
   });
 });
+
+describe('Schema replacement', () => {
+  const node = (type: string, properties: Record<string, unknown> = {}) => ({ id: 'n', type, properties });
+  const strictSchema = { $id: 'https://example.com/p.json', type: 'object', required: ['name'] };
+  let registry: SchemaRegistry;
+  let validator: Validator;
+
+  beforeEach(() => {
+    registry = new SchemaRegistry();
+    validator = new Validator(registry);
+  });
+
+  it('applies a new schema that reuses the same $id', () => {
+    registry.registerNodeSchema('P', { ...strictSchema, required: [] });
+    expect(validator.validateNode(node('P')).valid).toBe(true);
+
+    registry.registerNodeSchema('P', strictSchema);
+    validator.clearCacheForType('P', 'node');
+
+    expect(validator.validateNode(node('P', { name: 'A' }))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(node('P')).errors[0].keyword).toBe('required');
+  });
+
+  it('applies edits to a schema object that is registered again', () => {
+    const schema: Record<string, unknown> = { type: 'object' };
+    registry.registerNodeSchema('P', schema);
+    expect(validator.validateNode(node('P')).valid).toBe(true);
+
+    schema.required = ['name'];
+    registry.registerNodeSchema('P', schema);
+    validator.clearCache();
+
+    expect(validator.validateNode(node('P')).valid).toBe(false);
+  });
+
+  it('recovers after a schema that cannot compile', () => {
+    registry.registerNodeSchema('P', { ...strictSchema, type: 'bogus' });
+    expect(validator.validateNode(node('P')).errors[0].message).toContain('Failed to compile schema');
+
+    registry.registerNodeSchema('P', strictSchema);
+    expect(validator.validateNode(node('P', { name: 'A' })).valid).toBe(true);
+  });
+
+  it('lets two types use separate copies of a schema with the same $id', () => {
+    registry.registerNodeSchema('A', { ...strictSchema });
+    registry.registerNodeSchema('B', { ...strictSchema });
+
+    for (const type of ['A', 'B', 'A']) {
+      expect(validator.validateNode(node(type, { name: 'x' })).valid).toBe(true);
+      expect(validator.validateNode(node(type)).valid).toBe(false);
+    }
+  });
+
+  it('resolves references between registered schemas in any order', () => {
+    const address = { $id: 'https://example.com/address.json', type: 'object', required: ['city'] };
+    registry.registerNodeSchema('Person', {
+      type: 'object',
+      properties: { home: { $ref: 'https://example.com/address.json' } },
+    });
+    registry.registerEdgeSchema('Address', address);
+    registry.registerNodeSchema('Broken', { $id: 'https://example.com/broken.json', type: 'bogus' });
+
+    expect(validator.validateNode(node('Person', { home: { city: 'Oslo' } }))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(node('Person', { home: {} })).errors[0].path).toBe('/home');
+
+    registry.registerEdgeSchema('Address', { ...address, required: ['zip'] });
+    validator.clearCache();
+    expect(validator.validateNode(node('Person', { home: { city: 'Oslo' } })).valid).toBe(false);
+  });
+
+  it("does not let a schema replace AJV's own meta-schema", () => {
+    registry.registerNodeSchema('Slip', { $id: 'http://json-schema.org/draft-07/schema#', type: 'object' });
+    registry.registerNodeSchema('P', strictSchema);
+
+    // Reported every time, not only on the first attempt
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(validator.validateNode(node('Slip')).valid).toBe(false);
+    }
+
+    expect(validator.validateNode(node('P', { name: 'A' }))).toEqual({ valid: true, errors: [] });
+  });
+
+  it('resolves chained and mutual references', () => {
+    const id = (n: number) => `https://example.com/chain-${n}.json`;
+    for (let n = 0; n < 5; n++) {
+      registry.registerNodeSchema(`T${n}`, {
+        $id: id(n),
+        type: 'object',
+        properties: { name: { type: 'string' }, next: { $ref: id((n + 1) % 5) } },
+      });
+    }
+
+    for (const type of ['T0', 'T3']) {
+      expect(validator.validateNode(node(type, { next: { next: { next: {} } } })).valid).toBe(true);
+      expect(validator.validateNode(node(type, { next: { next: { name: 1 } } })).errors[0].path).toBe('/next/next/name');
+    }
+  });
+
+  it.each([
+    'Address',
+    'My Type',
+    'Endereço',
+    'https://example.com/my type.json',
+    'https://example.com/endereço.json#',
+    'https://example.com:443/address.json',
+    'https://example.com',
+    'urn:example:address',
+  ])('resolves a reference to the $id %s', ($id) => {
+    registry.registerNodeSchema('Person', {
+      type: 'object',
+      properties: { home: { $ref: $id }, city: { $ref: `${$id.replace('#', '')}#/$defs/city` } },
+    });
+    registry.registerNodeSchema('Address', {
+      $id,
+      type: 'object',
+      required: ['city'],
+      $defs: { city: { type: 'string' } },
+    });
+
+    const valid = node('Person', { home: { city: 'Oslo' }, city: 'Oslo' });
+    expect(validator.validateNode(valid)).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(node('Person', { home: {} })).errors[0].path).toBe('/home');
+    expect(validator.validateNode(node('Person', { city: 1 })).errors[0].path).toBe('/city');
+  });
+
+  it('compiles types that share a definition referring back to them', () => {
+    const id = (name: string) => `https://example.com/${name}.json`;
+    const any = { $ref: `${id('common')}#/definitions/any` };
+    const type = (name: string, required: string, schema: object) =>
+      registry.registerNodeSchema(name, {
+        $id: id(name),
+        type: 'object',
+        required: [required],
+        properties: { [required]: schema, link: any },
+      });
+    registry.registerNodeSchema('common', {
+      $id: id('common'),
+      definitions: { any: { anyOf: ['person', 'company', 'place'].map((name) => ({ $ref: id(name) })) } },
+    });
+    type('person', 'name', { type: 'string' });
+    type('company', 'vat', { type: 'string' });
+    type('place', 'lat', { type: 'number' });
+
+    const company = (lat: unknown) => node('company', { vat: '1', link: { name: 'Ann', link: { lat } } });
+    expect(validator.validateNode(company(1))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(company('x')).valid).toBe(false);
+  });
+
+  it.each([
+    ['the same way', 'https://example.com/x.json', 'https://example.com/x.json'],
+    ['differently', 'x.json', 'https://example.com/x.json#'],
+  ])('keeps different embedded copies of an $id apart when spelled %s', (_name, first, second) => {
+    const copy = (name: string, $id: string, required: string) => ({
+      $id: `https://example.com/${name}.json`,
+      properties: { x: { $ref: 'https://example.com/x.json' } },
+      $defs: { x: { $id, required: [required] } },
+    });
+    registry.registerNodeSchema('A', copy('a', first, 'one'));
+    registry.registerNodeSchema('B', copy('b', second, 'two'));
+    registry.registerNodeSchema('C', {
+      properties: { a: { $ref: 'https://example.com/a.json' }, b: { $ref: 'https://example.com/b.json' } },
+    });
+
+    expect(validator.validateNode(node('C', { a: { x: { one: 1 } }, b: { x: { two: 1 } } })).valid).toBe(true);
+    expect(validator.validateNode(node('C', { a: { x: { two: 1 } } })).valid).toBe(false);
+    expect(validator.validateNode(node('C', { b: { x: { one: 1 } } })).valid).toBe(false);
+  });
+
+  it('reports paths and applies options through a reference', () => {
+    const changing = new Validator(registry, { useDefaults: true, coerceTypes: true, removeAdditional: true });
+    const age = { $id: 'https://example.com/age.json', type: 'integer', minimum: 0 };
+    registry.registerNodeSchema('Age', age);
+    registry.registerNodeSchema('Address', {
+      $id: 'https://example.com/address.json',
+      type: 'object',
+      properties: { city: { type: 'string', default: 'Oslo' }, age: { $ref: age.$id } },
+      required: ['age'],
+      additionalProperties: false,
+    });
+    registry.registerNodeSchema('Person', {
+      type: 'object',
+      properties: { homes: { type: 'array', items: { $ref: 'https://example.com/address.json' } } },
+    });
+
+    const person = node('Person', { homes: [{ age: '4', extra: true }] });
+    expect(changing.validateNode(person)).toEqual({ valid: true, errors: [] });
+    expect(person.properties).toEqual({ homes: [{ age: 4, city: 'Oslo' }] });
+    const { errors } = changing.validateNode(node('Person', { homes: [{ age: 1 }, { age: -1 }, {}] }));
+    expect(errors.map(({ path, keyword }) => [path, keyword])).toEqual([
+      ['/homes/1/age', 'minimum'],
+      ['/homes/2', 'required'],
+    ]);
+  });
+
+  it('fails every time when a referenced schema cannot compile', () => {
+    registry.registerNodeSchema('Broken', { $id: 'https://example.com/broken.json', $ref: 'missing' });
+    registry.registerNodeSchema('Person', { properties: { x: { $ref: 'https://example.com/broken.json' } } });
+
+    for (const type of ['Person', 'Person', 'Broken', 'Person']) {
+      expect(validator.validateNode(node(type, {})).errors[0].message).toContain("can't resolve reference");
+    }
+  });
+
+  it('stops resolving an $id that is no longer registered', () => {
+    const address = { $id: 'https://example.com/v1.json', type: 'object' };
+    registry.registerNodeSchema('Address', address);
+    registry.registerNodeSchema('Person', { type: 'object', properties: { home: { $ref: address.$id } } });
+    expect(validator.validateNode(node('Person')).valid).toBe(true);
+
+    registry.registerNodeSchema('Address', { ...address, $id: 'https://example.com/v2.json' });
+    validator.clearCache();
+
+    expect(validator.validateNode(node('Person')).errors[0].message).toContain("can't resolve reference");
+  });
+
+  it('is not affected by schemas that a type does not reference', () => {
+    const x = (required: string) => ({ $id: 'https://example.com/x.json', type: 'object', required: [required] });
+    const embeds = (schema: object) => ({
+      type: 'object',
+      properties: { x: { $ref: 'https://example.com/x.json' } },
+      $defs: { x: schema },
+    });
+    registry.registerNodeSchema('A', embeds(x('a')));
+    registry.registerNodeSchema('B', embeds(x('b')));
+    registry.registerNodeSchema('X', x('other'));
+
+    for (const type of ['X', 'A', 'B', 'A']) {
+      validator.validateNode(node(type));
+    }
+
+    expect(validator.validateNode(node('A', { x: { a: 1 } }))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(node('A', { x: { b: 1 } })).valid).toBe(false);
+    expect(validator.validateNode(node('B', { x: { b: 1 } }))).toEqual({ valid: true, errors: [] });
+  });
+});
