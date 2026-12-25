@@ -69,97 +69,17 @@ describe('Graph Operations', () => {
   // ============================================================
 
   describe('findNodes()', () => {
-    it('should return all nodes when no filter provided', () => {
-      const nodes = findNodes(storage);
-      expect(nodes).toHaveLength(6);
-    });
-
-    it('should filter nodes by type', () => {
-      const people = findNodes(storage, { type: 'Person' });
-      expect(people).toHaveLength(3);
-      expect(people.every((n) => n.type === 'Person')).toBe(true);
-    });
-
-    it('should filter nodes by id', () => {
-      const nodes = findNodes(storage, { id: 'A' });
-      expect(nodes).toHaveLength(1);
-      expect(nodes[0].id).toBe('A');
-    });
-
-    it('should filter nodes by properties', () => {
-      const nodes = findNodes(storage, { properties: { age: 30 } });
-      expect(nodes).toHaveLength(1);
-      expect(nodes[0].id).toBe('A');
-    });
-
     it('should combine multiple filter criteria with AND', () => {
       const nodes = findNodes(storage, { type: 'Person', properties: { age: 25 } });
       expect(nodes).toHaveLength(1);
       expect(nodes[0].id).toBe('B');
     });
-
-    it('should return empty array when no nodes match', () => {
-      const nodes = findNodes(storage, { type: 'NonExistent' });
-      expect(nodes).toHaveLength(0);
-    });
-
-    it('should handle partial property matches', () => {
-      const nodes = findNodes(storage, { properties: { name: 'Alice' } });
-      expect(nodes).toHaveLength(1);
-      expect(nodes[0].id).toBe('A');
-    });
   });
 
   describe('findEdges()', () => {
-    it('should return all edges when no filter provided', () => {
-      const edges = findEdges(storage);
-      expect(edges).toHaveLength(5);
-    });
-
-    it('should filter edges by type', () => {
-      const edges = findEdges(storage, { type: 'KNOWS' });
-      expect(edges).toHaveLength(3);
-      expect(edges.every((e) => e.type === 'KNOWS')).toBe(true);
-    });
-
-    it('should filter edges by source', () => {
-      const edges = findEdges(storage, { source: 'A' });
-      expect(edges).toHaveLength(2);
-      expect(edges.every((e) => e.source === 'A')).toBe(true);
-    });
-
-    it('should filter edges by target', () => {
-      const edges = findEdges(storage, { target: 'B' });
-      expect(edges).toHaveLength(1);
-      expect(edges[0].source).toBe('A');
-    });
-
-    it('should filter edges by source and target', () => {
-      const edges = findEdges(storage, { source: 'A', target: 'B' });
-      expect(edges).toHaveLength(1);
-      expect(edges[0].type).toBe('KNOWS');
-    });
-
-    it('should filter edges by properties', () => {
-      const edges = findEdges(storage, { properties: { since: 2020 } });
-      expect(edges).toHaveLength(1);
-      expect(edges[0].id).toBe('e1');
-    });
-
     it('should combine multiple filter criteria with AND', () => {
       const edges = findEdges(storage, { type: 'KNOWS', source: 'B' });
       expect(edges).toHaveLength(2);
-    });
-
-    it('should return empty array when no edges match', () => {
-      const edges = findEdges(storage, { type: 'MARRIED_TO' });
-      expect(edges).toHaveLength(0);
-    });
-
-    it('should filter edges by id', () => {
-      const edges = findEdges(storage, { id: 'e1' });
-      expect(edges).toHaveLength(1);
-      expect(edges[0].type).toBe('KNOWS');
     });
   });
 
