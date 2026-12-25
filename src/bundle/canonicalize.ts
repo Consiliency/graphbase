@@ -29,12 +29,31 @@
  *   units), matching `Array.prototype.sort` defaults so the order is stable
  *   across runs and platforms.
  * - `undefined` object values are dropped (consistent with `JSON.stringify`).
+ * - Objects with a `toJSON` method (such as `Date`) are replaced by its result,
+ *   consistent with `JSON.stringify`.
  * - Input is never mutated; a fresh structure is always returned. This also
  *   serves as a defensive clone at the bundle boundary.
  */
 export function canonicalize<T>(value: T): T {
+  return canonicalizeEntry(value, '') as T;
+}
+
+/**
+ * Canonicalizes a value held under `key`, the argument `toJSON` receives.
+ *
+ * @internal
+ */
+function canonicalizeEntry(input: unknown, key: string): unknown {
+  let value = input;
+  if (value !== null && typeof value === 'object') {
+    const { toJSON } = value as { toJSON?: unknown };
+    if (typeof toJSON === 'function') {
+      value = toJSON.call(value, key) as unknown;
+    }
+  }
+
   if (Array.isArray(value)) {
-    return value.map((item) => canonicalize(item)) as unknown as T;
+    return value.map((item, index) => canonicalizeEntry(item, String(index)));
   }
 
   if (value !== null && typeof value === 'object') {
@@ -42,18 +61,18 @@ export function canonicalize<T>(value: T): T {
     const result: Record<string, unknown> = {};
     const keys = Object.keys(source).sort();
     for (const key of keys) {
-      const v = source[key];
+      const v = canonicalizeEntry(source[key], key);
       if (v === undefined) {
         continue;
       }
       Object.defineProperty(result, key, {
-        value: canonicalize(v),
+        value: v,
         enumerable: true,
         writable: true,
         configurable: true,
       });
     }
-    return result as unknown as T;
+    return result;
   }
 
   return value;

@@ -8,7 +8,7 @@
 import type { Storage } from '../storage/index.js';
 import type { SchemaRegistry } from '../schema/index.js';
 import type { Bundle } from './format.js';
-import { validateBundle } from './validator.js';
+import { validateBundleAgainst } from './validator.js';
 
 /**
  * Options for importing a bundle.
@@ -33,7 +33,8 @@ export interface ImportOptions {
    * Default is false (replace existing data).
    *
    * @remarks
-   * When merging, duplicate node IDs will throw an error.
+   * When merging, duplicate node IDs will throw an error, and bundle edges may
+   * reference nodes that are already in storage.
    */
   merge?: boolean;
 
@@ -111,8 +112,9 @@ export class BundleImportError extends Error {
  * @remarks
  * The import process:
  * 1. Validates the bundle (unless skipValidation is true)
- * 2. Clears existing data (unless merge is true)
- * 3. Imports schemas into the registry (if provided)
+ * 2. Imports schemas into the registry (if provided), first removing the
+ *    registered ones unless merge is true
+ * 3. Clears existing data (unless merge is true)
  * 4. Imports nodes into storage
  * 5. Imports edges into storage
  *
@@ -147,13 +149,13 @@ export function importBundle(
 
   // Validate bundle unless skipped
   if (!skipValidation) {
-    const validationResult = validateBundle(bundle);
-    if (!validationResult.valid) {
-      const firstError = validationResult.errors[0];
-      throw new BundleImportError(
-        `Bundle validation failed: ${firstError.message}`,
-        firstError.path
-      );
+    assertValidBundle(storage, bundle, merge);
+  }
+
+  // Needed even without validation, so nothing is cleared for an unusable bundle
+  for (const field of ['nodes', 'edges'] as const) {
+    if (!Array.isArray(bundle?.[field])) {
+      throw new BundleImportError(`${field} must be an array`, field);
     }
   }
 
@@ -180,6 +182,23 @@ export function importBundle(
     edgesImported,
     schemasImported,
   };
+}
+
+/**
+ * Throws if a bundle's structure is not valid for import into storage.
+ *
+ * @param storage - The storage the bundle will be imported into
+ * @param bundle - The bundle to check
+ * @param merge - Whether edges may reference nodes already in storage
+ * @throws BundleImportError describing the first problem
+ *
+ * @internal
+ */
+export function assertValidBundle(storage: Storage, bundle: Bundle, merge: boolean): void {
+  const { valid, errors } = validateBundleAgainst(bundle, (id) => merge && storage.hasNode(id));
+  if (!valid) {
+    throw new BundleImportError(`Bundle validation failed: ${errors[0].message}`, errors[0].path);
+  }
 }
 
 /**
@@ -230,7 +249,7 @@ function importSchemas(
  * @param nodes - Nodes from bundle
  * @param merge - Whether to merge with existing nodes
  * @returns Number of nodes imported
- * @throws BundleImportError on duplicate IDs during merge
+ * @throws BundleImportError if a node cannot be added
  *
  * @internal
  */
@@ -241,14 +260,21 @@ function importNodes(
 ): number {
   for (const node of nodes) {
     // Check for duplicates when merging
-    if (merge && storage.hasNode(node.id)) {
+    if (merge && node && storage.hasNode(node.id)) {
       throw new BundleImportError(
         `Duplicate node ID during merge: ${node.id}`,
         `nodes[${node.id}]`
       );
     }
 
-    storage.addNode(node);
+    try {
+      storage.addNode(node);
+    } catch (error) {
+      throw new BundleImportError(
+        `Failed to import node ${node?.id}: ${error instanceof Error ? error.message : String(error)}`,
+        `nodes[${node?.id}]`
+      );
+    }
   }
 
   return nodes.length;
@@ -273,8 +299,8 @@ function importEdges(
       storage.addEdge(edge);
     } catch (error) {
       throw new BundleImportError(
-        `Failed to import edge ${edge.id}: ${error instanceof Error ? error.message : String(error)}`,
-        `edges[${edge.id}]`
+        `Failed to import edge ${edge?.id}: ${error instanceof Error ? error.message : String(error)}`,
+        `edges[${edge?.id}]`
       );
     }
   }

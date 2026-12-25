@@ -295,6 +295,11 @@ export class Validator {
     if (!validate) {
       // Compile and cache the validator
       try {
+        // AJV keeps every compiled schema by object and by $id. Drop that copy, or
+        // a replacement with the same $id is refused and an edited object is stale.
+        if (typeof schema === 'object') {
+          this.ajv.removeSchema(schema);
+        }
         validate = this.ajv.compile(schema);
         cache.set(type, validate);
       } catch (error) {

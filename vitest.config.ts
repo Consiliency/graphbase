@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
     // Lets the documented examples import the package by name without a build.
-    alias: { graphbase: new URL('./src/index.ts', import.meta.url).pathname },
+    alias: { graphbase: fileURLToPath(new URL('./src/index.ts', import.meta.url)) },
   },
   test: {
     globals: true,

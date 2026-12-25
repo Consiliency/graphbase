@@ -6,7 +6,7 @@
  */
 
 import type { Storage } from '../storage/index.js';
-import type { SchemaRegistry } from '../schema/index.js';
+import type { SchemaDefinition, SchemaRegistry } from '../schema/index.js';
 import type { Node, Edge } from '../types/index.js';
 import type { Bundle, BundleMetadata, BundleSchemas } from './format.js';
 import { BUNDLE_VERSION } from './format.js';
@@ -184,25 +184,31 @@ function exportSchemas(registry: SchemaRegistry): BundleSchemas | undefined {
 
   // Export node schemas
   if (nodeTypes.length > 0) {
-    schemas.nodes = {};
-    for (const type of nodeTypes) {
-      const schema = registry.getNodeSchema(type);
-      if (schema) {
-        schemas.nodes[type] = schema;
-      }
-    }
+    schemas.nodes = collectSchemas(nodeTypes, (type) => registry.getNodeSchema(type));
   }
 
   // Export edge schemas
   if (edgeTypes.length > 0) {
-    schemas.edges = {};
-    for (const type of edgeTypes) {
-      const schema = registry.getEdgeSchema(type);
-      if (schema) {
-        schemas.edges[type] = schema;
-      }
-    }
+    schemas.edges = collectSchemas(edgeTypes, (type) => registry.getEdgeSchema(type));
   }
 
   return schemas;
+}
+
+/**
+ * Builds a type-to-schema map. `Object.fromEntries` keeps a type named
+ * `__proto__` as an ordinary key, which plain assignment would lose.
+ *
+ * @internal
+ */
+function collectSchemas(
+  types: string[],
+  getSchema: (type: string) => SchemaDefinition | undefined
+): Record<string, SchemaDefinition> {
+  return Object.fromEntries(
+    types.flatMap((type) => {
+      const schema = getSchema(type);
+      return schema ? [[type, schema] as const] : [];
+    })
+  );
 }

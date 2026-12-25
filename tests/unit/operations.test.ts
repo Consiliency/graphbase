@@ -439,6 +439,46 @@ describe('Graph Operations', () => {
   // ============================================================
 
   describe('subgraph()', () => {
+    it('returns each node once when IDs repeat', () => {
+      const store = new MemoryStorage();
+      store.addNode({ id: 'b', type: 'T', properties: {} });
+      store.addNode({ id: 'a', type: 'T', properties: {} });
+
+      expect(subgraph(store, ['b', 'a', 'b']).nodes.map((n) => n.id)).toEqual(['b', 'a']);
+    });
+
+    it('copies nested values without sharing them with storage', () => {
+      class Money {
+        constructor(readonly amount: number) {}
+      }
+      const cyclic: Record<string, unknown> = { tags: ['x'], nested: { list: [{ n: 1 }] } };
+      cyclic.self = cyclic;
+      const properties = {
+        cyclic,
+        when: new Date(0),
+        price: new Money(5),
+        proto: JSON.parse('{"__proto__":{"n":1}}') as unknown,
+      };
+      const store = new MemoryStorage();
+      store.addNode({ id: 'a', type: 'T', properties });
+      store.addEdge({ id: 'e', type: 'E', source: 'a', target: 'a', properties: { tags: ['x'] } });
+
+      const result = subgraph(store, ['a']);
+      expect(result.nodes[0].properties).toEqual(properties);
+      expect(Object.keys(result.nodes[0].properties.proto as object)).toEqual(['__proto__']);
+      expect(result.nodes[0].properties.price).toBe(properties.price);
+
+      const copy = result.nodes[0].properties as typeof properties;
+      expect(copy.cyclic.self).toBe(copy.cyclic);
+      (copy.cyclic.tags as string[]).push('changed');
+      copy.when.setTime(1);
+      (result.edges[0].properties.tags as string[]).push('changed');
+
+      expect(cyclic.tags).toEqual(['x']);
+      expect(properties.when.getTime()).toBe(0);
+      expect(store.getEdge('e')?.properties).toEqual({ tags: ['x'] });
+    });
+
     it('should extract induced subgraph with nodes, connecting edges, and properties', () => {
       const sub = subgraph(storage, ['A', 'B']);
       expect(sub.nodes).toHaveLength(2);

@@ -1055,3 +1055,55 @@ describe('SchemaRegistry Size Properties', () => {
     expect(registry.edgeSchemaCount).toBe(3);
   });
 });
+
+describe('Schema replacement', () => {
+  const node = (type: string, properties: Record<string, unknown> = {}) => ({ id: 'n', type, properties });
+  const strictSchema = { $id: 'https://example.com/p.json', type: 'object', required: ['name'] };
+  let registry: SchemaRegistry;
+  let validator: Validator;
+
+  beforeEach(() => {
+    registry = new SchemaRegistry();
+    validator = new Validator(registry);
+  });
+
+  it('applies a new schema that reuses the same $id', () => {
+    registry.registerNodeSchema('P', { ...strictSchema, required: [] });
+    expect(validator.validateNode(node('P')).valid).toBe(true);
+
+    registry.registerNodeSchema('P', strictSchema);
+    validator.clearCacheForType('P', 'node');
+
+    expect(validator.validateNode(node('P', { name: 'A' }))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(node('P')).errors[0].keyword).toBe('required');
+  });
+
+  it('applies edits to a schema object that is registered again', () => {
+    const schema: Record<string, unknown> = { type: 'object' };
+    registry.registerNodeSchema('P', schema);
+    expect(validator.validateNode(node('P')).valid).toBe(true);
+
+    schema.required = ['name'];
+    validator.clearCache();
+
+    expect(validator.validateNode(node('P')).valid).toBe(false);
+  });
+
+  it('recovers after a schema that cannot compile', () => {
+    registry.registerNodeSchema('P', { ...strictSchema, type: 'bogus' });
+    expect(validator.validateNode(node('P')).errors[0].message).toContain('Failed to compile schema');
+
+    registry.registerNodeSchema('P', strictSchema);
+    expect(validator.validateNode(node('P', { name: 'A' })).valid).toBe(true);
+  });
+
+  it('lets two types use separate copies of a schema with the same $id', () => {
+    registry.registerNodeSchema('A', { ...strictSchema });
+    registry.registerNodeSchema('B', { ...strictSchema });
+
+    for (const type of ['A', 'B', 'A']) {
+      expect(validator.validateNode(node(type, { name: 'x' })).valid).toBe(true);
+      expect(validator.validateNode(node(type)).valid).toBe(false);
+    }
+  });
+});

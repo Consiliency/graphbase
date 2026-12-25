@@ -10,7 +10,7 @@
  * - **Graph**: High-level API for working with graph data
  * - **Types**: Type-safe node and edge definitions
  * - **Schema**: JSON Schema validation for properties
- * - **Storage**: Pluggable storage backends (in-memory)
+ * - **Storage**: In-memory storage
  * - **Operations**: Graph traversal, path finding, and queries
  * - **Bundle**: JSON import/export for serialization
  *

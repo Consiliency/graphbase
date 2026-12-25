@@ -11,6 +11,7 @@ import {
   importBundle,
   validateBundle,
   BUNDLE_VERSION,
+  BundleImportError,
   type Bundle,
   type BundleMetadata,
 } from '../../src/bundle/index.js';
@@ -990,5 +991,109 @@ describe('Bundle module', () => {
       expect(result.valid).toBe(false);
       expect(result.errors.some((e) => e.message === 'metadata must be an object')).toBe(true);
     });
+  });
+});
+
+describe('Bundle defect regressions', () => {
+  const node = (id: string, properties: Record<string, unknown> = {}) => ({ id, type: 'T', properties });
+  const edge = (id: string, source: string, target: string) => ({ id, type: 'E', source, target, properties: {} });
+  let storage: MemoryStorage;
+
+  beforeEach(() => {
+    storage = new MemoryStorage();
+  });
+
+  it('exports toJSON values as JSON.stringify does', () => {
+    const keys: string[] = [];
+    const custom = { toJSON: (key: string) => (keys.push(key), { b: 1, a: 2 }) };
+    const properties = {
+      date: new Date(0),
+      invalid: new Date(NaN),
+      url: new URL('https://example.com/'),
+      list: [new Date(0), custom],
+      dropped: { toJSON: () => undefined },
+    };
+    storage.addNode(node('a', properties));
+
+    const exported = exportBundle(storage).nodes[0].properties;
+
+    expect(exported).toEqual({
+      date: '1970-01-01T00:00:00.000Z',
+      invalid: null,
+      url: 'https://example.com/',
+      list: ['1970-01-01T00:00:00.000Z', { a: 2, b: 1 }],
+    });
+    expect('dropped' in exported).toBe(false);
+    expect(keys).toEqual(['1']);
+    expect(exported).toEqual(JSON.parse(JSON.stringify(properties)));
+  });
+
+  it('merges edges that reference nodes already in storage', () => {
+    storage.addNode(node('old'));
+    const bundle: Bundle = {
+      version: '1.0.0',
+      nodes: [node('new')],
+      edges: [edge('out', 'new', 'old'), edge('in', 'old', 'new')],
+    };
+
+    expect(() => importBundle(storage, bundle)).toThrow('non-existent target node: old');
+    expect(storage.hasNode('old')).toBe(true);
+
+    expect(importBundle(storage, bundle, { merge: true }).edgesImported).toBe(2);
+    expect(storage.getEdgesFrom('old')).toHaveLength(1);
+  });
+
+  it('still rejects merged edges to nodes that exist nowhere', () => {
+    storage.addNode(node('old'));
+    const bundle: Bundle = { version: '1.0.0', nodes: [], edges: [edge('e', 'old', 'missing')] };
+
+    expect(() => importBundle(storage, bundle, { merge: true })).toThrow(BundleImportError);
+    expect(storage.edgeCount()).toBe(0);
+  });
+
+  it.each([
+    ['duplicate nodes', { nodes: [node('a'), node('a')], edges: [] }, 'nodes[a]'],
+    ['a null node', { nodes: [null], edges: [] }, 'nodes[undefined]'],
+    ['a null edge', { nodes: [], edges: [null] }, 'edges[undefined]'],
+  ])('reports %s as BundleImportError when validation is skipped', (_name, content, path) => {
+    const bundle = { version: '1.0.0', ...content } as unknown as Bundle;
+
+    for (const merge of [false, true]) {
+      let error: unknown;
+      try {
+        importBundle(new MemoryStorage(), bundle, { skipValidation: true, merge });
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toBeInstanceOf(BundleImportError);
+      expect((error as BundleImportError).path).toBe(path);
+    }
+  });
+
+  it.each([
+    ['nodes', { edges: [] }],
+    ['edges', { nodes: [] }],
+  ])('keeps existing data when %s is missing and validation is skipped', (path, bundle) => {
+    storage.addNode(node('old'));
+
+    expect(() => importBundle(storage, bundle as unknown as Bundle, { skipValidation: true })).toThrow(
+      new BundleImportError(`${path} must be an array`, path)
+    );
+    expect(storage.hasNode('old')).toBe(true);
+  });
+
+  it('keeps schemas for a type named __proto__ through a JSON round trip', () => {
+    const registry = new SchemaRegistry();
+    const schema = { type: 'object', required: ['name'] };
+    registry.registerNodeSchema('__proto__', schema);
+    registry.registerEdgeSchema('__proto__', schema);
+
+    const json = JSON.stringify(exportBundle(storage, { schemaRegistry: registry }));
+    const target = new SchemaRegistry();
+    const result = importBundle(storage, JSON.parse(json) as Bundle, { schemaRegistry: target });
+
+    expect(result.schemasImported).toBe(2);
+    expect(target.getNodeSchema('__proto__')).toEqual(schema);
+    expect(target.getEdgeSchema('__proto__')).toEqual(schema);
   });
 });

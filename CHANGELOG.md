@@ -11,6 +11,23 @@
   for objects with this key should regenerate those values: earlier versions
   could omit the key from serialized output.
 
+- A graph with `strictValidation` now checks bundle properties on `import()`,
+  before changing any data. Bundles with invalid properties, or with a type that
+  has no schema, were accepted before and are now rejected.
+- Importing schemas now takes effect at once. Types that had already been
+  validated kept their old rules.
+- Replacing a schema that has the same `$id`, or editing and re-registering the
+  same schema object, now works.
+- Export now writes values with a `toJSON` method, such as dates, as
+  `JSON.stringify` does. Dates were exported as `{}`, so their contents were
+  lost. Stored bundles and hashes that contain such values will differ.
+- With `merge: true`, bundle edges can reference nodes already in the graph.
+- `subgraph` ignores repeated IDs and no longer shares nested arrays, objects or
+  dates with the stored graph.
+- Failures while importing nodes, and missing `nodes` or `edges` arrays, are now
+  reported as `BundleImportError` when validation is skipped.
+- A schema for a type named `__proto__` is no longer lost on export.
+
 ### Documentation
 
 - Replaced the README Quick Start, which did not compile or run, and added it as
@@ -18,7 +35,7 @@
   against the built package.
 - Corrected installation, validation and relationship documentation:
   properties are checked only with `strictValidation: true`, and relationships
-  are recorded but not enforced. Behavior is unchanged.
+  are recorded but not enforced.
 - Updated the roadmap to show which Phase 1 criteria are still open.
 
 ### Security

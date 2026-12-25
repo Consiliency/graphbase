@@ -34,8 +34,10 @@ import type { Node, Edge, GraphData } from '../types/index.js';
  * @remarks
  * - Only nodes with IDs in the nodeIds array are included
  * - Only edges where both source AND target are in nodeIds are included
- * - Non-existent node IDs are silently ignored
- * - The returned GraphData is a new object (not a reference to storage data)
+ * - Non-existent and repeated node IDs are silently ignored
+ * - The returned GraphData is a new object (not a reference to storage data).
+ *   Nested arrays, plain objects and dates are copied; other objects, such as
+ *   class instances, are shared.
  *
  * @example
  * ```typescript
@@ -56,14 +58,14 @@ export function subgraph(storage: Storage, nodeIds: string[]): GraphData {
 
   // Collect nodes that exist
   const nodes: Node<Record<string, unknown>>[] = [];
-  for (const nodeId of nodeIds) {
+  for (const nodeId of nodeIdSet) {
     const node = storage.getNode(nodeId);
     if (node) {
       // Create a copy of the node to avoid mutations
       nodes.push({
         id: node.id,
         type: node.type,
-        properties: { ...node.properties },
+        properties: copyProperties(node.properties),
       });
     }
   }
@@ -80,10 +82,58 @@ export function subgraph(storage: Storage, nodeIds: string[]): GraphData {
         type: edge.type,
         source: edge.source,
         target: edge.target,
-        properties: { ...edge.properties },
+        properties: copyProperties(edge.properties),
       });
     }
   }
 
   return { nodes, edges };
+}
+
+/**
+ * Copies a properties object, including nested arrays, plain objects and dates.
+ *
+ * @internal
+ */
+function copyProperties(properties: Record<string, unknown>): Record<string, unknown> {
+  const copies = new Map<object, unknown>();
+
+  const copy = (value: unknown): unknown => {
+    if (value === null || typeof value !== 'object') {
+      return value;
+    }
+    if (copies.has(value)) {
+      return copies.get(value);
+    }
+    if (value instanceof Date) {
+      return new Date(value);
+    }
+    if (Array.isArray(value)) {
+      const items: unknown[] = [];
+      copies.set(value, items);
+      for (const item of value) {
+        items.push(copy(item));
+      }
+      return items;
+    }
+    const prototype: unknown = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null ? copyObject(value) : value;
+  };
+
+  const copyObject = (value: object): Record<string, unknown> => {
+    const result: Record<string, unknown> = {};
+    copies.set(value, result);
+    for (const [key, item] of Object.entries(value)) {
+      // Plain assignment would lose a key named __proto__
+      Object.defineProperty(result, key, {
+        value: copy(item),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return result;
+  };
+
+  return copyObject(properties);
 }
