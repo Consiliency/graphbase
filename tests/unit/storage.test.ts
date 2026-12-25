@@ -182,20 +182,6 @@ describe('Storage Interface', () => {
           expect(result).toBe(false);
         });
 
-        it('should delete edges connected to the node', () => {
-          const alice = createPerson('p1', 'Alice', 30);
-          const bob = createPerson('p2', 'Bob', 25);
-          storage.addNode(alice);
-          storage.addNode(bob);
-
-          const knows = createKnows('e1', 'p1', 'p2', '2020', 0.9);
-          storage.addEdge(knows);
-
-          storage.deleteNode('p1');
-
-          expect(storage.getEdge('e1')).toBeUndefined();
-        });
-
         it('should delete all edges where node is source or target', () => {
           const alice = createPerson('p1', 'Alice', 30);
           const bob = createPerson('p2', 'Bob', 25);

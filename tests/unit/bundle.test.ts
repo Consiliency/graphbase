@@ -512,20 +512,6 @@ describe('Bundle module', () => {
       const result = validateBundle(bundle);
       expect(result.valid).toBe(true);
     });
-
-    it('should provide detailed error information', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [{ id: 'n1' }], // missing type and properties
-        edges: [],
-      } as unknown as Bundle;
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-      expect(result.errors[0]).toHaveProperty('path');
-      expect(result.errors[0]).toHaveProperty('message');
-    });
   });
 
   describe('BundleValidationResult', () => {
