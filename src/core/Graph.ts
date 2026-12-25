@@ -6,7 +6,7 @@
  */
 
 import type { Node, Edge, Relationship, NodeFilter, EdgeFilter } from '../types/index.js';
-import type { SchemaDefinition, ValidationResult, ValidatorOptions } from '../schema/index.js';
+import type { SchemaDefinition, ValidatorOptions } from '../schema/index.js';
 import { SchemaRegistry, Validator } from '../schema/index.js';
 import type { Storage } from '../storage/index.js';
 import { createStorage, StorageBackend } from '../storage/index.js';
@@ -17,9 +17,8 @@ import {
   findPath as opsFindPath,
 } from '../operations/index.js';
 import type { TraverseOptions, FindPathOptions } from '../operations/index.js';
-import type { Bundle, BundleSchemas, ExportOptions as BundleExportOptions, ImportOptions as BundleImportOptions, ImportResult } from '../bundle/index.js';
-import { BundleImportError, exportBundle, importBundle } from '../bundle/index.js';
-import { assertValidBundle } from '../bundle/importer.js';
+import type { Bundle, ExportOptions as BundleExportOptions, ImportOptions as BundleImportOptions, ImportResult } from '../bundle/index.js';
+import { exportBundle, importBundle } from '../bundle/index.js';
 
 /**
  * Options for configuring the Graph instance.
@@ -34,8 +33,8 @@ import { assertValidBundle } from '../bundle/importer.js';
  */
 export interface GraphOptions {
   /**
-   * When true, `addNode`, `addEdge` and `import` throw if a type has no
-   * registered schema or the properties do not match it.
+   * When true, `addNode` and `addEdge` throw if the type has no registered
+   * schema or the properties do not match it.
    * When false (default), they do not check properties, even for types that
    * have a schema.
    * @default false
@@ -111,8 +110,7 @@ export interface ImportOptions {
   merge?: boolean;
 
   /**
-   * Skip bundle validation before import, including the property checks that
-   * `strictValidation` adds.
+   * Skip bundle validation before import.
    * @default false
    */
   skipValidation?: boolean;
@@ -176,11 +174,6 @@ export class Graph {
   private readonly validator: Validator;
 
   /**
-   * Options for this graph's validators.
-   */
-  private readonly validatorOptions: ValidatorOptions;
-
-  /**
    * Whether strict validation mode is enabled.
    */
   private readonly strictValidation: boolean;
@@ -215,11 +208,11 @@ export class Graph {
     this.storage = createStorage({ backend: storageBackend });
     this.schemaRegistry = new SchemaRegistry();
 
-    this.validatorOptions = {
+    const validatorOptions: ValidatorOptions = {
       strict: strictValidation,
       validateFormats,
     };
-    this.validator = new Validator(this.schemaRegistry, this.validatorOptions);
+    this.validator = new Validator(this.schemaRegistry, validatorOptions);
 
     this.relationships = new Map();
   }
@@ -459,8 +452,8 @@ export class Graph {
    */
   registerSchema(nodeType: string, schema: SchemaDefinition): void {
     this.schemaRegistry.registerNodeSchema(nodeType, schema);
-    // Other schemas may reference this one, so recompile them all
-    this.validator.clearCache();
+    // Clear validator cache for this type
+    this.validator.clearCacheForType(nodeType, 'node');
   }
 
   /**
@@ -482,8 +475,8 @@ export class Graph {
    */
   registerEdgeSchema(edgeType: string, schema: SchemaDefinition): void {
     this.schemaRegistry.registerEdgeSchema(edgeType, schema);
-    // Other schemas may reference this one, so recompile them all
-    this.validator.clearCache();
+    // Clear validator cache for this type
+    this.validator.clearCacheForType(edgeType, 'edge');
   }
 
   /**
@@ -635,10 +628,6 @@ export class Graph {
    * @returns Import result with counts
    * @throws BundleImportError if import fails
    *
-   * @remarks
-   * With `strictValidation`, every node and edge is checked before the graph is
-   * changed, using the schemas that will apply after the import.
-   *
    * @example
    * ```typescript
    * const bundle = JSON.parse(jsonString) as Bundle;
@@ -663,66 +652,7 @@ export class Graph {
       bundleOptions.schemaRegistry = this.schemaRegistry;
     }
 
-    if (this.strictValidation && !skipValidation) {
-      assertValidBundle(this.storage, bundle, merge);
-      this.assertBundleMatchesSchemas(bundle, importSchemas, merge);
-      bundleOptions.skipValidation = true;
-    }
-
-    try {
-      return importBundle(this.storage, bundle, bundleOptions);
-    } finally {
-      // Even a failed import may have replaced schemas
-      if (importSchemas) {
-        this.validator.clearCache();
-      }
-    }
-  }
-
-  /**
-   * Checks bundle properties against the schemas that will apply after import.
-   *
-   * @throws BundleImportError describing the first node or edge that does not match
-   */
-  private assertBundleMatchesSchemas(bundle: Bundle, importSchemas: boolean, merge: boolean): void {
-    const schemas = importSchemas ? bundle.schemas : undefined;
-    const validator = schemas ? this.createImportValidator(schemas, merge) : this.validator;
-    const check = (kind: 'node' | 'edge', index: number, id: string, result: ValidationResult) => {
-      if (!result.valid) {
-        const [{ path, message }] = result.errors;
-        throw new BundleImportError(
-          `Bundle validation failed: ${kind} '${id}': ${path ? `${path} ` : ''}${message}`,
-          `${kind}s[${index}]`
-        );
-      }
-    };
-    bundle.nodes.forEach((node, i) => check('node', i, node.id, validator.validateNode(node)));
-    bundle.edges.forEach((edge, i) => check('edge', i, edge.id, validator.validateEdge(edge)));
-  }
-
-  /**
-   * Creates a validator for the schemas that will be registered after an import.
-   */
-  private createImportValidator(schemas: BundleSchemas, merge: boolean): Validator {
-    const registry = new SchemaRegistry();
-
-    // Without merge, imported schemas replace the registered ones
-    if (merge) {
-      for (const type of this.schemaRegistry.listNodeTypes()) {
-        registry.registerNodeSchema(type, this.schemaRegistry.getNodeSchema(type)!);
-      }
-      for (const type of this.schemaRegistry.listEdgeTypes()) {
-        registry.registerEdgeSchema(type, this.schemaRegistry.getEdgeSchema(type)!);
-      }
-    }
-    for (const [type, schema] of Object.entries(schemas.nodes ?? {})) {
-      registry.registerNodeSchema(type, schema);
-    }
-    for (const [type, schema] of Object.entries(schemas.edges ?? {})) {
-      registry.registerEdgeSchema(type, schema);
-    }
-
-    return new Validator(registry, this.validatorOptions);
+    return importBundle(this.storage, bundle, bundleOptions);
   }
 
   // ============================================================

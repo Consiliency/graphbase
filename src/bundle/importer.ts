@@ -149,7 +149,10 @@ export function importBundle(
 
   // Validate bundle unless skipped
   if (!skipValidation) {
-    assertValidBundle(storage, bundle, merge);
+    const { valid, errors } = validateBundleAgainst(bundle, (id) => merge && storage.hasNode(id));
+    if (!valid) {
+      throw new BundleImportError(`Bundle validation failed: ${errors[0].message}`, errors[0].path);
+    }
   }
 
   // Needed even without validation, so nothing is cleared for an unusable bundle
@@ -182,23 +185,6 @@ export function importBundle(
     edgesImported,
     schemasImported,
   };
-}
-
-/**
- * Throws if a bundle's structure is not valid for import into storage.
- *
- * @param storage - The storage the bundle will be imported into
- * @param bundle - The bundle to check
- * @param merge - Whether edges may reference nodes already in storage
- * @throws BundleImportError describing the first problem
- *
- * @internal
- */
-export function assertValidBundle(storage: Storage, bundle: Bundle, merge: boolean): void {
-  const { valid, errors } = validateBundleAgainst(bundle, (id) => merge && storage.hasNode(id));
-  if (!valid) {
-    throw new BundleImportError(`Bundle validation failed: ${errors[0].message}`, errors[0].path);
-  }
 }
 
 /**

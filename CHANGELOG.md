@@ -11,25 +11,10 @@
   for objects with this key should regenerate those values: earlier versions
   could omit the key from serialized output.
 
-- A graph with `strictValidation` now checks bundle properties on `import()`,
-  before changing any data. Bundles with invalid properties, or with a type that
-  has no schema or one that cannot compile, were accepted before and are now
-  rejected. `skipValidation: true` skips this and the structure checks.
-- Importing schemas now takes effect at once. Types that had already been
-  validated kept their old rules.
-- Replacing a schema that has the same `$id`, or editing and re-registering the
-  same schema object, now works.
-- A schema can reference another registered schema by `$id`, whichever type is
-  validated first, and picks up a replacement of that schema. An `$id` that is
-  only embedded in another type's schema no longer resolves on its own. It did if
-  that type was validated first. Reference it through the registered schema, as in
-  `https://example.com/person.json#/$defs/address`. Nor can `$schema` name
-  another registered schema.
 - Export now writes values with a `toJSON` method, such as dates, as
   `JSON.stringify` does. Dates were exported as `{}`, so their contents were
   lost. Other such values were exported as their raw fields. Stored bundles and
-  hashes that contain any of them will differ. Schemas checked on import see the
-  exported form, so store and describe a date as a string.
+  hashes that contain any of them will differ.
 - With `merge: true`, bundle edges can reference nodes already in the graph.
 - `subgraph` ignores repeated IDs and no longer shares nested arrays, plain
   objects or dates with the stored graph.
@@ -45,7 +30,7 @@
   against the built package.
 - Corrected installation, validation and relationship documentation:
   properties are checked only with `strictValidation: true`, and relationships
-  are recorded but not enforced.
+  are recorded but not enforced. Behavior is unchanged.
 - Updated the roadmap to show which Phase 1 criteria are still open.
 
 ### Security

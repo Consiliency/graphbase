@@ -7,7 +7,6 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Graph } from '../../src/core/Graph.js';
-import { BundleImportError, type Bundle } from '../../src/bundle/index.js';
 import type { Node, Edge, Relationship, NodeFilter, EdgeFilter } from '../../src/types/index.js';
 import type { SchemaDefinition } from '../../src/schema/index.js';
 import type { TraverseOptions, FindPathOptions } from '../../src/operations/index.js';
@@ -878,146 +877,20 @@ describe('Graph', () => {
   });
 });
 
-describe('Graph import with schemas', () => {
-  const loose = { type: 'object' };
-  const named = { type: 'object', required: ['name'] };
-  const item = (id: string, properties: Record<string, unknown> = {}, type = 'P') => ({ id, type, properties });
-  const link = (properties: Record<string, unknown>) => ({
-    id: 'e', type: 'K', source: 'a', target: 'a', properties,
-  });
-  const bundle = (content: Partial<Bundle>): Bundle => ({ version: '1.0.0', nodes: [], edges: [], ...content });
+describe('Graph merge import', () => {
+  it('links to nodes already in the graph', () => {
+    const graph = new Graph();
+    graph.addNode({ id: 'a', type: 'P', properties: {} });
 
-  it.each([false, true])('applies imported schemas to types already validated (merge: %s)', (merge) => {
-    const graph = new Graph({ strictValidation: true });
-    graph.registerSchema('P', loose);
-    graph.registerEdgeSchema('K', loose);
-    graph.addNode(item('a'));
-    graph.addEdge(link({}));
-
-    graph.import(bundle({ schemas: { nodes: { P: named }, edges: { K: named } } }), { importSchemas: true, merge });
-    graph.addNode(item('named', { name: 'x' }));
-
-    expect(() => graph.addNode(item('b'))).toThrow('Validation failed');
-    expect(() =>
-      graph.addEdge({ ...link({}), id: 'e2', source: 'named', target: 'named' })
-    ).toThrow('Validation failed');
-  });
-
-  it('applies imported schemas even when the import fails later', () => {
-    const graph = new Graph({ strictValidation: true });
-    graph.registerSchema('P', loose);
-    graph.addNode(item('a'));
-
-    expect(() =>
-      graph.import(bundle({ nodes: [item('a', { name: 'x' })], schemas: { nodes: { P: named } } }), {
-        importSchemas: true,
-        merge: true,
-      })
-    ).toThrow('Duplicate node ID');
-
-    expect(() => graph.addNode(item('b'))).toThrow('Validation failed');
-  });
-
-  it.each([
-    ['invalid node', { nodes: [item('a')] }, 'nodes[0]'],
-    ['node type without a schema', { nodes: [item('a', {}, 'Other')] }, 'nodes[0]'],
-    ['invalid edge', { nodes: [item('a', { name: 'x' })], edges: [link({})] }, 'edges[0]'],
-  ])('strict import rejects an %s and changes nothing', (_name, content, path) => {
-    const graph = new Graph({ strictValidation: true });
-    graph.registerSchema('P', named);
-    graph.registerEdgeSchema('K', named);
-    graph.addNode(item('old', { name: 'x' }));
-
-    for (const merge of [false, true]) {
-      let error: unknown;
-      try {
-        graph.import(bundle(content), { merge });
-      } catch (caught) {
-        error = caught;
-      }
-      expect(error).toBeInstanceOf(BundleImportError);
-      expect((error as BundleImportError).path).toBe(path);
-      expect(graph.findNodes({}).map((n) => n.id)).toEqual(['old']);
-    }
-
-    expect(graph.import(bundle(content), { skipValidation: true }).nodesImported).toBe(1);
-  });
-
-  it.each([false, true])('merge import links to existing nodes (strict: %s)', (strictValidation) => {
-    const graph = new Graph({ strictValidation });
-    graph.registerSchema('P', loose);
-    graph.registerEdgeSchema('K', loose);
-    graph.addNode(item('a'));
-
-    graph.import(bundle({ nodes: [item('b')], edges: [{ ...link({}), source: 'b' }] }), { merge: true });
+    graph.import(
+      {
+        version: '1.0.0',
+        nodes: [{ id: 'b', type: 'P', properties: {} }],
+        edges: [{ id: 'e', type: 'K', source: 'b', target: 'a', properties: {} }],
+      },
+      { merge: true }
+    );
 
     expect(graph.findPath('b', 'a')).toEqual(['b', 'a']);
-  });
-
-  it('strict import checks structure before properties', () => {
-    const graph = new Graph({ strictValidation: true });
-    const broken = bundle({ nodes: [null] as unknown as Bundle['nodes'] });
-
-    expect(() => graph.import(broken)).toThrow('Node must be an object');
-  });
-
-  it('strict import uses the schemas that will apply afterwards', () => {
-    const graph = new Graph({ strictValidation: true });
-    graph.registerSchema('P', named);
-    graph.registerSchema('Q', loose);
-    const content = { nodes: [item('p'), item('q', {}, 'Q')], schemas: { nodes: { P: loose } } };
-
-    // Bundle schemas are ignored unless imported, and replace all others without merge
-    expect(() => graph.import(bundle(content))).toThrow("node 'p'");
-    expect(() => graph.import(bundle(content), { importSchemas: true })).toThrow("node 'q'");
-    expect(graph.import(bundle(content), { importSchemas: true, merge: true }).nodesImported).toBe(2);
-  });
-
-  it('non-strict import still accepts data that does not match a schema', () => {
-    const graph = new Graph();
-    graph.registerSchema('P', named);
-
-    expect(graph.import(bundle({ nodes: [item('a')] })).nodesImported).toBe(1);
-  });
-
-  it('strict import accepts schemas that reference each other', () => {
-    const graph = new Graph({ strictValidation: true });
-    graph.registerSchema('Address', { $id: 'https://example.com/address.json', type: 'object', required: ['city'] });
-    graph.registerSchema('Person', {
-      $id: 'https://example.com/person.json',
-      type: 'object',
-      properties: { home: { $ref: 'https://example.com/address.json' } },
-    });
-    graph.addNode(item('z', { city: 'Oslo' }, 'Address'));
-    graph.addNode(item('a', { home: { city: 'Oslo' } }, 'Person'));
-
-    // Export sorts by ID, so the referencing type comes first
-    const exported = graph.export({ includeSchemas: true });
-    expect(graph.import(exported, { importSchemas: true }).nodesImported).toBe(2);
-    expect(new Graph({ strictValidation: true }).import(exported, { importSchemas: true }).nodesImported).toBe(2);
-
-    const second = bundle({ nodes: [item('b', { home: { city: 'Bergen' } }, 'Person')] });
-    expect(graph.import(second, { merge: true }).nodesImported).toBe(1);
-    const invalid = bundle({ nodes: [item('c', { home: {} }, 'Person')] });
-    expect(() => graph.import(invalid, { merge: true })).toThrow('/home');
-  });
-
-  it.each(['import', 'registerSchema'])('%s applies a replaced schema to types that reference it', (route) => {
-    const address = { $id: 'https://example.com/address.json', type: 'object' };
-    const stricter = { ...address, required: ['city'] };
-    const graph = new Graph({ strictValidation: true });
-    graph.registerSchema('Address', address);
-    graph.registerSchema('Person', { type: 'object', properties: { home: { $ref: address.$id } } });
-    graph.addNode(item('z', {}, 'Address'));
-    graph.addNode(item('a', { home: {} }, 'Person'));
-
-    if (route === 'import') {
-      graph.import(bundle({ schemas: { nodes: { Address: stricter } } }), { importSchemas: true, merge: true });
-    } else {
-      graph.registerSchema('Address', stricter);
-    }
-
-    expect(() => graph.addNode(item('b', { home: {} }, 'Person'))).toThrow('Validation failed');
-    graph.addNode(item('c', { home: { city: 'Oslo' } }, 'Person'));
   });
 });

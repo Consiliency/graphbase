@@ -5,7 +5,7 @@
  * @module schema/validator
  */
 
-import Ajv, { type Options } from 'ajv';
+import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import type { Node, Edge } from '../types/index.js';
 import type { SchemaRegistry } from './registry.js';
@@ -56,7 +56,7 @@ export class Validator {
   private readonly registry: SchemaRegistry;
 
   /**
-   * The AJV instance that checks schemas against their meta-schema.
+   * The AJV instance for validation.
    */
   private readonly ajv: Ajv;
 
@@ -102,7 +102,20 @@ export class Validator {
       ...options,
     };
 
-    this.ajv = this.createAjv();
+    // Create AJV instance with configured options
+    this.ajv = new Ajv({
+      allErrors: true,
+      verbose: true,
+      removeAdditional: this.options.removeAdditional,
+      useDefaults: this.options.useDefaults,
+      coerceTypes: this.options.coerceTypes,
+      strict: false, // AJV's strict mode, not our validation mode
+    });
+
+    // Add format validators if requested
+    if (this.options.validateFormats) {
+      addFormats(this.ajv);
+    }
 
     // Initialize validator caches
     this.nodeValidators = new Map();
@@ -282,7 +295,7 @@ export class Validator {
     if (!validate) {
       // Compile and cache the validator
       try {
-        validate = this.compile(schema);
+        validate = this.ajv.compile(schema);
         cache.set(type, validate);
       } catch (error) {
         return {
@@ -313,100 +326,6 @@ export class Validator {
     }));
 
     return { valid: false, errors };
-  }
-
-  /**
-   * Creates an AJV instance with this validator's options.
-   */
-  private createAjv(overrides: Options = {}): Ajv {
-    const ajv = new Ajv({
-      allErrors: true,
-      verbose: true,
-      removeAdditional: this.options.removeAdditional,
-      useDefaults: this.options.useDefaults,
-      coerceTypes: this.options.coerceTypes,
-      strict: false, // AJV's strict mode, not our validation mode
-      ...overrides,
-    });
-
-    if (this.options.validateFormats) {
-      addFormats(ajv);
-    }
-    return ajv;
-  }
-
-  /**
-   * Compiles a schema together with the registered schemas it references.
-   *
-   * @remarks
-   * Each schema gets its own AJV instance, because an instance keeps every `$id`
-   * it has seen. Sharing one would let replaced or unrelated schemas affect the
-   * result, and would make it depend on the order of validation.
-   */
-  private compile(schema: SchemaDefinition): ReturnType<Ajv['compile']> {
-    // Schemas are checked by the shared instance, which compiles the meta-schema once
-    const ajv = this.createAjv({ validateSchema: false });
-    // Referenced schemas by the name AJV looks for, which can be an encoded `$id`
-    const references = new Map<string, SchemaDefinition>();
-
-    const compileWithReferences = (current: SchemaDefinition): ReturnType<Ajv['compile']> => {
-      this.ajv.validateSchema(current, true);
-      for (;;) {
-        try {
-          return ajv.compile(current);
-        } catch (error) {
-          if (!(error instanceof Ajv.MissingRefError)) {
-            throw error;
-          }
-          const [name, fragment] = error.missingRef.split('#');
-          const key = fragment ? error.missingSchema : name;
-          const missing = this.findSchemaById(error.missingSchema);
-          if (!missing || references.has(key)) {
-            throw error;
-          }
-          // Compile the reference first, so that the next attempt can reuse it
-          references.set(key, missing);
-          ajv.addSchema(missing, key);
-          compileWithReferences(missing);
-        }
-      }
-    };
-
-    const validate = compileWithReferences(schema);
-    // Adding every reference up front would mix up different embedded copies of an `$id`
-    if (references.size === 0 || hasConflictingIds([schema, ...references.values()])) {
-      return validate;
-    }
-
-    // A failed attempt can leave schemas in a reference cycle linked to code that
-    // was never finished, so compile again with every reference in place.
-    const complete = this.createAjv({ validateSchema: false });
-    complete.addSchema(schema);
-    for (const [key, reference] of references) {
-      complete.addSchema(reference, key);
-    }
-    return complete.compile(schema);
-  }
-
-  /**
-   * Finds a registered schema by its `$id`, in the normalized form AJV reports.
-   */
-  private findSchemaById(id: string): SchemaDefinition | undefined {
-    const matches = (schema: SchemaDefinition | undefined): boolean => {
-      if (typeof schema?.$id !== 'string') {
-        return false;
-      }
-      try {
-        return new Ajv.MissingRefError(this.ajv.opts.uriResolver, '', schema.$id).missingSchema === id;
-      } catch {
-        return false; // Not a valid URI
-      }
-    };
-
-    return [
-      ...this.registry.listNodeTypes().map((type) => this.registry.getNodeSchema(type)),
-      ...this.registry.listEdgeTypes().map((type) => this.registry.getEdgeSchema(type)),
-    ].find(matches);
   }
 
   /**
@@ -447,10 +366,6 @@ export class Validator {
   /**
    * Clears the cache for a specific type.
    *
-   * @remarks
-   * Types whose schemas reference this one keep their compiled copy. Use
-   * {@link clearCache} if any do.
-   *
    * @param type - The type name to clear
    * @param kind - Whether to clear 'node', 'edge', or 'both'
    *
@@ -468,30 +383,4 @@ export class Validator {
       this.edgeValidators.delete(type);
     }
   }
-}
-
-/**
- * Whether schemas contain different definitions of the same `$id`.
- *
- * @internal
- */
-function hasConflictingIds(schemas: SchemaDefinition[]): boolean {
-  const definitions = new Map<string, string>();
-
-  const conflicts = (value: unknown): boolean => {
-    if (value === null || typeof value !== 'object') {
-      return false;
-    }
-    const { $id } = value as { $id?: unknown };
-    if (typeof $id === 'string') {
-      const definition = JSON.stringify(value);
-      if ((definitions.get($id) ?? definition) !== definition) {
-        return true;
-      }
-      definitions.set($id, definition);
-    }
-    return Object.values(value).some(conflicts);
-  };
-
-  return schemas.some(conflicts);
 }

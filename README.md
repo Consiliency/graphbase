@@ -77,7 +77,7 @@ const bundle = graph.export({ includeSchemas: true });
 console.log({ people: people.length, friends, reachable, path, version: bundle.version });
 ```
 
-By default (`strictValidation: false`), `addNode` and `addEdge` do not check properties against schemas. In strict mode, `import()` checks bundle properties too. Formats such as `email` are checked only with `validateFormats: true` as well.
+By default (`strictValidation: false`), `addNode` and `addEdge` do not check properties against schemas. `import()` checks the structure of a bundle, not its properties. Formats such as `email` are checked only with both `strictValidation` and `validateFormats` set to `true`.
 
 ## Use Cases
 
