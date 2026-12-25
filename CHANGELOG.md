@@ -8,6 +8,9 @@
   has the same ID. Properties are not merged. A node keeps its edges, and an edge
   may change its type, source and target. With `strictValidation`, the new
   properties are checked first.
+- Added the MIT `LICENSE` file, with Consiliency as the copyright holder.
+- Marked the package as private, so that `npm publish` refuses to run. `npm pack`
+  still works.
 
 ### Fixed
 

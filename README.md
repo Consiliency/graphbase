@@ -118,4 +118,4 @@ See the [roadmap](specs/ROADMAP.md) for the status of each Phase 1 criterion.
 
 ## License
 
-MIT
+[MIT](LICENSE)
