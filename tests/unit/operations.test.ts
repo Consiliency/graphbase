@@ -448,6 +448,7 @@ describe('Graph Operations', () => {
     });
 
     it('copies nested values without sharing them with storage', () => {
+      class Stamp extends Date {}
       class Money {
         constructor(readonly amount: number) {}
       }
@@ -457,6 +458,7 @@ describe('Graph Operations', () => {
         cyclic,
         when: new Date(0),
         price: new Money(5),
+        stamp: new Stamp(0),
         proto: JSON.parse('{"__proto__":{"n":1}}') as unknown,
       };
       const store = new MemoryStorage();
@@ -467,6 +469,7 @@ describe('Graph Operations', () => {
       expect(result.nodes[0].properties).toEqual(properties);
       expect(Object.keys(result.nodes[0].properties.proto as object)).toEqual(['__proto__']);
       expect(result.nodes[0].properties.price).toBe(properties.price);
+      expect(result.nodes[0].properties.stamp).toBe(properties.stamp);
 
       const copy = result.nodes[0].properties as typeof properties;
       expect(copy.cyclic.self).toBe(copy.cyclic);

@@ -1106,4 +1106,21 @@ describe('Schema replacement', () => {
       expect(validator.validateNode(node(type)).valid).toBe(false);
     }
   });
+
+  it('resolves references between registered schemas in any order', () => {
+    const address = { $id: 'https://example.com/address.json', type: 'object', required: ['city'] };
+    registry.registerNodeSchema('Person', {
+      type: 'object',
+      properties: { home: { $ref: 'https://example.com/address.json' } },
+    });
+    registry.registerEdgeSchema('Address', address);
+    registry.registerNodeSchema('Broken', { $id: 'https://example.com/broken.json', type: 'bogus' });
+
+    expect(validator.validateNode(node('Person', { home: { city: 'Oslo' } }))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(node('Person', { home: {} })).errors[0].path).toBe('/home');
+
+    registry.registerEdgeSchema('Address', { ...address, required: ['zip'] });
+    validator.clearCache();
+    expect(validator.validateNode(node('Person', { home: { city: 'Oslo' } })).valid).toBe(false);
+  });
 });

@@ -17,7 +17,7 @@ import {
   findPath as opsFindPath,
 } from '../operations/index.js';
 import type { TraverseOptions, FindPathOptions } from '../operations/index.js';
-import type { Bundle, ExportOptions as BundleExportOptions, ImportOptions as BundleImportOptions, ImportResult } from '../bundle/index.js';
+import type { Bundle, BundleSchemas, ExportOptions as BundleExportOptions, ImportOptions as BundleImportOptions, ImportResult } from '../bundle/index.js';
 import { BundleImportError, exportBundle, importBundle } from '../bundle/index.js';
 import { assertValidBundle } from '../bundle/importer.js';
 
@@ -686,25 +686,7 @@ export class Graph {
    */
   private assertBundleMatchesSchemas(bundle: Bundle, importSchemas: boolean, merge: boolean): void {
     const schemas = importSchemas ? bundle.schemas : undefined;
-    const registry = new SchemaRegistry();
-
-    // Importing schemas without merge replaces the registered ones
-    if (!schemas || merge) {
-      for (const type of this.schemaRegistry.listNodeTypes()) {
-        registry.registerNodeSchema(type, this.schemaRegistry.getNodeSchema(type)!);
-      }
-      for (const type of this.schemaRegistry.listEdgeTypes()) {
-        registry.registerEdgeSchema(type, this.schemaRegistry.getEdgeSchema(type)!);
-      }
-    }
-    for (const [type, schema] of Object.entries(schemas?.nodes ?? {})) {
-      registry.registerNodeSchema(type, schema);
-    }
-    for (const [type, schema] of Object.entries(schemas?.edges ?? {})) {
-      registry.registerEdgeSchema(type, schema);
-    }
-
-    const validator = new Validator(registry, this.validatorOptions);
+    const validator = schemas ? this.createImportValidator(schemas, merge) : this.validator;
     const check = (kind: 'node' | 'edge', index: number, id: string, result: ValidationResult) => {
       if (!result.valid) {
         const [{ path, message }] = result.errors;
@@ -716,6 +698,31 @@ export class Graph {
     };
     bundle.nodes.forEach((node, i) => check('node', i, node.id, validator.validateNode(node)));
     bundle.edges.forEach((edge, i) => check('edge', i, edge.id, validator.validateEdge(edge)));
+  }
+
+  /**
+   * Creates a validator for the schemas that will be registered after an import.
+   */
+  private createImportValidator(schemas: BundleSchemas, merge: boolean): Validator {
+    const registry = new SchemaRegistry();
+
+    // Without merge, imported schemas replace the registered ones
+    if (merge) {
+      for (const type of this.schemaRegistry.listNodeTypes()) {
+        registry.registerNodeSchema(type, this.schemaRegistry.getNodeSchema(type)!);
+      }
+      for (const type of this.schemaRegistry.listEdgeTypes()) {
+        registry.registerEdgeSchema(type, this.schemaRegistry.getEdgeSchema(type)!);
+      }
+    }
+    for (const [type, schema] of Object.entries(schemas.nodes ?? {})) {
+      registry.registerNodeSchema(type, schema);
+    }
+    for (const [type, schema] of Object.entries(schemas.edges ?? {})) {
+      registry.registerEdgeSchema(type, schema);
+    }
+
+    return new Validator(registry, this.validatorOptions);
   }
 
   // ============================================================

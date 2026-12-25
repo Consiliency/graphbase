@@ -18,14 +18,18 @@
   validated kept their old rules.
 - Replacing a schema that has the same `$id`, or editing and re-registering the
   same schema object, now works.
+- A schema can reference another registered schema by `$id`, whichever type is
+  validated first.
 - Export now writes values with a `toJSON` method, such as dates, as
   `JSON.stringify` does. Dates were exported as `{}`, so their contents were
-  lost. Stored bundles and hashes that contain such values will differ.
+  lost. Other such values were exported as their raw fields. Stored bundles and
+  hashes that contain any of them will differ.
 - With `merge: true`, bundle edges can reference nodes already in the graph.
 - `subgraph` ignores repeated IDs and no longer shares nested arrays, objects or
   dates with the stored graph.
-- Failures while importing nodes, and missing `nodes` or `edges` arrays, are now
-  reported as `BundleImportError` when validation is skipped.
+- Any failure to add a node during import is now reported as `BundleImportError`,
+  as edge failures already were. With validation skipped, so are missing `nodes`
+  or `edges` arrays.
 - A schema for a type named `__proto__` is no longer lost on export.
 
 ### Documentation

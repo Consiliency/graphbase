@@ -968,4 +968,26 @@ describe('Graph import with schemas', () => {
 
     expect(graph.import(bundle({ nodes: [item('a')] })).nodesImported).toBe(1);
   });
+
+  it('strict import accepts schemas that reference each other', () => {
+    const graph = new Graph({ strictValidation: true });
+    graph.registerSchema('Address', { $id: 'https://example.com/address.json', type: 'object', required: ['city'] });
+    graph.registerSchema('Person', {
+      $id: 'https://example.com/person.json',
+      type: 'object',
+      properties: { home: { $ref: 'https://example.com/address.json' } },
+    });
+    graph.addNode(item('z', { city: 'Oslo' }, 'Address'));
+    graph.addNode(item('a', { home: { city: 'Oslo' } }, 'Person'));
+
+    // Export sorts by ID, so the referencing type comes first
+    const exported = graph.export({ includeSchemas: true });
+    expect(graph.import(exported, { importSchemas: true }).nodesImported).toBe(2);
+    expect(new Graph({ strictValidation: true }).import(exported, { importSchemas: true }).nodesImported).toBe(2);
+
+    const second = bundle({ nodes: [item('b', { home: { city: 'Bergen' } }, 'Person')] });
+    expect(graph.import(second, { merge: true }).nodesImported).toBe(1);
+    const invalid = bundle({ nodes: [item('c', { home: {} }, 'Person')] });
+    expect(() => graph.import(invalid, { merge: true })).toThrow('/home');
+  });
 });

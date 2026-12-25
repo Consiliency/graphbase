@@ -105,9 +105,6 @@ function copyProperties(properties: Record<string, unknown>): Record<string, unk
     if (copies.has(value)) {
       return copies.get(value);
     }
-    if (value instanceof Date) {
-      return new Date(value);
-    }
     if (Array.isArray(value)) {
       const items: unknown[] = [];
       copies.set(value, items);
@@ -117,6 +114,9 @@ function copyProperties(properties: Record<string, unknown>): Record<string, unk
       return items;
     }
     const prototype: unknown = Object.getPrototypeOf(value);
+    if (prototype === Date.prototype) {
+      return new Date(value as Date);
+    }
     return prototype === Object.prototype || prototype === null ? copyObject(value) : value;
   };
 

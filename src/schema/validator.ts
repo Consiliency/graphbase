@@ -295,11 +295,8 @@ export class Validator {
     if (!validate) {
       // Compile and cache the validator
       try {
-        // AJV keeps every compiled schema by object and by $id. Drop that copy, or
-        // a replacement with the same $id is refused and an edited object is stale.
-        if (typeof schema === 'object') {
-          this.ajv.removeSchema(schema);
-        }
+        this.addReferencedSchemas();
+        this.forgetSchema(schema);
         validate = this.ajv.compile(schema);
         cache.set(type, validate);
       } catch (error) {
@@ -331,6 +328,39 @@ export class Validator {
     }));
 
     return { valid: false, errors };
+  }
+
+  /**
+   * Makes registered schemas with an `$id` available to `$ref`, whichever types
+   * have been validated so far.
+   */
+  private addReferencedSchemas(): void {
+    const schemas = [
+      ...this.registry.listNodeTypes().map((type) => this.registry.getNodeSchema(type)),
+      ...this.registry.listEdgeTypes().map((type) => this.registry.getEdgeSchema(type)),
+    ];
+
+    for (const schema of schemas) {
+      if (typeof schema?.$id !== 'string' || schema.$id === '') {
+        continue;
+      }
+      try {
+        this.forgetSchema(schema);
+        this.ajv.addSchema(schema, undefined, false, false);
+      } catch {
+        // A broken schema is reported when its own type is validated
+      }
+    }
+  }
+
+  /**
+   * Drops AJV's copy of a schema, which it keeps by object and by `$id`. Without
+   * this, a replacement with the same `$id` is refused and an edited object is stale.
+   */
+  private forgetSchema(schema: SchemaDefinition): void {
+    if (typeof schema === 'object') {
+      this.ajv.removeSchema(schema);
+    }
   }
 
   /**
