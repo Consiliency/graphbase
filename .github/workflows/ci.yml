@@ -43,6 +43,37 @@ jobs:
         run: test -f dist/index.d.ts
       - name: Typecheck public API consumer contract
         run: npm run typecheck:public-api
+      # Installed outside the checkout, so the package cannot resolve to itself.
+      # Without a lockfile this gets the newest AJV 8.x, as users would.
+      - name: Install the packed package and check import and require
+        run: |
+          mkdir "$RUNNER_TEMP/pack" "$RUNNER_TEMP/consumer"
+          npm pack --pack-destination "$RUNNER_TEMP/pack"
+          cp tests/package/* "$RUNNER_TEMP/consumer/"
+          cd "$RUNNER_TEMP/consumer"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/pack/graphbase-*.tgz
+          npm ls ajv ajv-formats
+          node import.mjs
+          node require.cjs
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      # Uncaught errors fail the step. The demo only prints a cross when its
+      # validation check fails, so its output is checked too.
+      - name: Run the documented examples with Node 24
+        run: |
+          node --version
+          node examples/quick-start.ts > "$RUNNER_TEMP/quick-start.txt"
+          cat "$RUNNER_TEMP/quick-start.txt"
+          grep -qF "path: [ 'alice', 'bob' ]" "$RUNNER_TEMP/quick-start.txt"
+          node demo.ts > "$RUNNER_TEMP/demo.txt"
+          cat "$RUNNER_TEMP/demo.txt"
+          grep -qF 'Validation correctly rejected invalid node' "$RUNNER_TEMP/demo.txt"
+          grep -qF 'Demo Complete!' "$RUNNER_TEMP/demo.txt"
+          if grep -qF '❌' "$RUNNER_TEMP/demo.txt"; then exit 1; fi
+      - name: Benchmark (measures only, no time limits)
+        run: npm run benchmark
 
   canonicalize-regression:
     runs-on: ubuntu-latest

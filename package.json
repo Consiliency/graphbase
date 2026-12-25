@@ -32,7 +32,8 @@
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
     "typecheck:public-api": "tsc -p tests/types/tsconfig.json",
-    "test:canonicalize": "node --test --test-concurrency=1 tests/canonicalize.test.mjs"
+    "test:canonicalize": "node --test --test-concurrency=1 tests/canonicalize.test.mjs",
+    "benchmark": "node scripts/benchmark.mjs"
   },
   "keywords": [
     "graph",
