@@ -122,7 +122,8 @@ export interface BundleSchemas {
  * const bundle: Bundle = {
  *   version: '1.0.0',
  *   nodes: [
- *     { id: 'n1', type: 'Person', properties: { name: 'Alice' } }
+ *     { id: 'n1', type: 'Person', properties: { name: 'Alice' } },
+ *     { id: 'n2', type: 'Person', properties: { name: 'Bob' } }
  *   ],
  *   edges: [
  *     { id: 'e1', type: 'KNOWS', source: 'n1', target: 'n2', properties: {} }

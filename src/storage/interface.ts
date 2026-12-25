@@ -22,6 +22,7 @@
  * const storage: Storage = new MemoryStorage();
  *
  * storage.addNode({ id: 'n1', type: 'Person', properties: { name: 'Alice' } });
+ * storage.addNode({ id: 'n2', type: 'Person', properties: { name: 'Bob' } });
  * storage.addEdge({ id: 'e1', type: 'KNOWS', source: 'n1', target: 'n2', properties: {} });
  * ```
  */

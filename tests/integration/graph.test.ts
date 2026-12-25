@@ -425,7 +425,7 @@ describe('Graph', () => {
         expect(graph.hasRelationship('KNOWS')).toBe(true);
       });
 
-      it('should validate edges against relationship constraints', () => {
+      it('should accept edges that do not match a recorded relationship', () => {
         graph.registerSchema('Person', personSchema);
         graph.registerSchema('Company', companySchema);
 
@@ -438,8 +438,7 @@ describe('Graph', () => {
         graph.addNode({ id: 'p1', type: 'Person', properties: { name: 'Alice', age: 30 } });
         graph.addNode({ id: 'c1', type: 'Company', properties: { name: 'Acme', industry: 'Tech' } });
 
-        // This should work in permissive mode but log warning
-        // In strict mode, this would throw
+        // Relationships are recorded, not enforced
         graph.addEdge({
           id: 'e1',
           type: 'KNOWS',

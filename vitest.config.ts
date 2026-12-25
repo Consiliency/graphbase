@@ -1,6 +1,10 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  resolve: {
+    // Lets the documented examples import the package by name without a build.
+    alias: { graphbase: new URL('./src/index.ts', import.meta.url).pathname },
+  },
   test: {
     globals: true,
     environment: 'node',

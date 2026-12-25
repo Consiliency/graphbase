@@ -33,9 +33,10 @@ import { exportBundle, importBundle } from '../bundle/index.js';
  */
 export interface GraphOptions {
   /**
-   * When true, validation fails if no schema is registered for the type,
-   * and invalid data throws errors.
-   * When false (default), unregistered types pass validation.
+   * When true, `addNode` and `addEdge` throw if the type has no registered
+   * schema or the properties do not match it.
+   * When false (default), they do not check properties, even for types that
+   * have a schema.
    * @default false
    */
   strictValidation?: boolean;
@@ -349,7 +350,7 @@ export class Graph {
       this.validator.validateEdgeOrThrow(edge as Edge<Record<string, unknown>>);
     }
 
-    // Note: Relationship validation is informational in permissive mode
+    // Registered relationships are not enforced.
     // The storage layer will throw if source/target nodes don't exist
     this.storage.addEdge(edge);
   }
@@ -477,14 +478,14 @@ export class Graph {
   }
 
   /**
-   * Registers a relationship constraint.
+   * Records a relationship definition.
    *
    * @param relationship - The relationship definition
    *
    * @remarks
-   * Relationships define which node types can be connected by which edge types.
-   * In permissive mode, violations are allowed but may be logged.
-   * In strict mode, violations would throw errors.
+   * Relationships describe which node types an edge type connects.
+   * They are recorded for `hasRelationship` only. Edges that do not match are
+   * accepted in both permissive and strict mode.
    *
    * @example
    * ```typescript

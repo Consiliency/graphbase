@@ -4,24 +4,29 @@ A TypeScript graph database abstraction layer with type-safe node/edge managemen
 
 ## Overview
 
-GraphBase provides a clean, type-safe API for working with graph data structures in TypeScript applications. It supports schema validation, query operations, traversal algorithms, and pluggable storage backends.
+GraphBase provides a clean, type-safe API for working with graph data structures in TypeScript applications. It supports schema validation, query operations and traversal algorithms on an in-memory store.
 
 Perfect for applications that need to model interconnected data such as knowledge graphs, relationship networks, or dependency graphs.
 
 ## Features
 
 - ✅ **Type-safe primitives** - Generic `Node<T>` and `Edge<T>` with full TypeScript support
-- ✅ **JSON Schema validation** - Validate node and edge properties against schemas
+- ✅ **JSON Schema validation** - Validate node and edge properties against schemas in strict mode
 - ✅ **In-memory storage** - Fast Map-based storage for development and testing
 - ✅ **Query operations** - Find nodes/edges by ID, type, or property filters
-- ✅ **Graph traversal** - BFS traversal, path finding, neighbor queries
+- ✅ **Graph traversal** - BFS traversal and shortest paths
 - ✅ **Bundle import/export** - Serialize/deserialize graphs to JSON
-- ✅ **324 tests** - 98.8% statement coverage, with 80% minimums enforced in CI
+- ✅ **Tested** - CI runs the test suite with 80% coverage minimums
 
 ## Installation
 
+GraphBase is not published to npm. Build a package from this repository and install the file:
+
 ```bash
-npm install graphbase
+npm ci
+npm pack
+# then, in your project:
+npm install /path/to/graphbase-0.1.0.tgz
 ```
 
 ## Quick Start
@@ -29,10 +34,9 @@ npm install graphbase
 ```typescript
 import { Graph } from 'graphbase';
 
-// Create a graph with in-memory storage
-const graph = new Graph({ storage: 'memory' });
+// Strict mode checks every added node and edge against its registered schema
+const graph = new Graph({ strictValidation: true });
 
-// Register schemas for validation
 graph.registerSchema('Person', {
   type: 'object',
   properties: {
@@ -41,36 +45,37 @@ graph.registerSchema('Person', {
   },
   required: ['name']
 });
-
-// Add nodes
-const alice = graph.addNode({
-  type: 'Person',
-  properties: { name: 'Alice', age: 30 }
+graph.registerEdgeSchema('KNOWS', {
+  type: 'object',
+  properties: { since: { type: 'string' } }
 });
 
-const bob = graph.addNode({
-  type: 'Person',
-  properties: { name: 'Bob', age: 25 }
-});
-
-// Add edges
+// Add nodes and edges. You choose the IDs.
+graph.addNode({ id: 'alice', type: 'Person', properties: { name: 'Alice', age: 30 } });
+graph.addNode({ id: 'bob', type: 'Person', properties: { name: 'Bob', age: 25 } });
 graph.addEdge({
+  id: 'e1',
   type: 'KNOWS',
-  source: alice.id,
-  target: bob.id,
+  source: 'alice',
+  target: 'bob',
   properties: { since: '2020-01-15' }
 });
 
 // Query
 const people = graph.findNodes({ type: 'Person' });
-const aliceFriends = graph.neighbors(alice.id, 'outgoing');
+const friends = graph.findEdges({ source: 'alice', type: 'KNOWS' }).map((edge) => edge.target);
 
 // Traverse
-const reachable = graph.traverse(alice.id);
+const reachable = graph.traverse('alice'); // ['alice', 'bob']
+const path = graph.findPath('alice', 'bob'); // ['alice', 'bob']
 
 // Export
 const bundle = graph.export({ includeSchemas: true });
+
+console.log({ people: people.length, friends, reachable, path, version: bundle.version });
 ```
+
+By default (`strictValidation: false`), `addNode` and `addEdge` do not check properties against schemas. `import()` checks the structure of a bundle, not its properties.
 
 ## Use Cases
 
@@ -82,16 +87,18 @@ const bundle = graph.export({ includeSchemas: true });
 
 ## Documentation
 
-- [Specification](plain-english-spec.md) - Full requirements and architecture
+- [Quick start](examples/quick-start.ts) - The example above as a file
+- [Original specification](plain-english-spec.md) - Requirements as first written; its example predates the final API
 - [Demo](demo.ts) - Comprehensive feature demonstration
 
 ## Status
 
-✅ **Phase 1 Complete** - Production-ready core functionality
-- 324 tests passing (320 Vitest, 4 canonicalization)
-- 98.8% statement and 93.6% branch coverage
-- Full TypeScript strict mode
-- Comprehensive documentation
+**Phase 1 core functionality is complete.** Known limits:
+- Data lives in memory only.
+- There is no performance baseline. Each traversal step scans every edge, so measure before using large graphs.
+- Relationship constraints are recorded but not enforced.
+
+See the [roadmap](specs/ROADMAP.md) for the status of each Phase 1 criterion.
 
 ## Roadmap
 
@@ -109,7 +116,3 @@ const bundle = graph.export({ includeSchemas: true });
 ## License
 
 MIT
-
----
-
-**Note**: This is a standalone graph database library. For code visualization needs, see [CodeGraph-DE](https://github.com/yourusername/codegraph-de). For compiler IR needs, see [CoreGraph](https://github.com/yourusername/core-graph).

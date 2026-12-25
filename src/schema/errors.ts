@@ -92,13 +92,16 @@ export class ValidationError extends Error {
  * Error thrown when a schema is not found for a given type.
  *
  * @remarks
- * This error is thrown in strict mode when validation is attempted
- * on an entity whose type has no registered schema.
+ * GraphBase does not throw this itself: strict validation reports a missing
+ * schema as a {@link ValidationError}. It is exported for code that looks up
+ * schemas and wants a typed error.
  *
  * @example
  * ```typescript
  * try {
- *   const schema = registry.getNodeSchemaOrThrow('UnknownType');
+ *   if (!registry.hasNodeSchema('UnknownType')) {
+ *     throw new SchemaNotFoundError('UnknownType', 'node');
+ *   }
  * } catch (error) {
  *   if (error instanceof SchemaNotFoundError) {
  *     console.log('Missing schema for:', error.schemaType);
@@ -148,13 +151,14 @@ export class SchemaNotFoundError extends Error {
  * Error thrown when a schema definition is invalid.
  *
  * @remarks
- * This error is thrown when attempting to register a schema that
- * does not conform to JSON Schema specifications.
+ * GraphBase does not throw this itself: registration does not compile a schema,
+ * and validation reports one that cannot compile as a {@link ValidationError}.
+ * It is exported for code that checks schemas before registering them.
  *
  * @example
  * ```typescript
  * try {
- *   registry.registerNodeSchema('Person', invalidSchema);
+ *   throw new InvalidSchemaError('Person', 'Missing type field');
  * } catch (error) {
  *   if (error instanceof InvalidSchemaError) {
  *     console.log('Invalid schema for type:', error.schemaType);

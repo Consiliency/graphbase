@@ -13,12 +13,15 @@
  *
  * Edges are directed: they point from source to target.
  *
+ * `Graph.addNode` and `Graph.addEdge` need a type alias here: an `interface` is not
+ * assignable to `Record<string, unknown>`.
+ *
  * @example
  * ```typescript
- * interface FriendshipProps {
+ * type FriendshipProps = {
  *   since: string;
  *   strength: number;
- * }
+ * };
  *
  * const friendship: Edge<FriendshipProps> = {
  *   id: 'edge-1',

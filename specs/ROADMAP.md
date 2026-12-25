@@ -12,7 +12,7 @@ The implementation follows a **layered architecture** approach, starting with fo
 
 ## Current State
 
-**Status**: Greenfield project - no implementation exists
+**Status** (2026-12-25): Phase 1 is implemented, apart from the criteria marked open below. Phase 2 has not started. The rest of this section describes the starting point in December 2025.
 
 **Architecture Baseline**:
 - Project structure defined in CODEBASE.md
@@ -101,6 +101,8 @@ The implementation follows a **layered architecture** approach, starting with fo
 ### Interface Contracts
 
 **Phase 1 produces the following frozen interfaces**:
+
+> These are the original sketches. Where they differ from the types exported by `src/index.ts`, the source is correct.
 
 #### IF-1-TYPES: Core Type System
 **Frozen at**: End of SL-TYPES (before any dependent lanes begin)
@@ -247,19 +249,19 @@ function validateBundle(bundle: Bundle): ValidationResult;
 ---
 
 ### Success Criteria
-- [ ] All 6 swim lanes implemented and passing tests
-- [ ] TypeScript compiles with strict mode, no errors
-- [ ] Unit test coverage >= 80% for each module
-- [ ] Integration tests verify end-to-end Graph class functionality
-- [ ] Can create graph, add nodes/edges with schema validation
-- [ ] Can query nodes by ID, type, and property filters
-- [ ] Can traverse graph following edges in all directions
-- [ ] Can find paths between nodes
-- [ ] Can export graph to JSON bundle format
-- [ ] Can import graph from JSON bundle with validation
-- [ ] All public APIs documented with JSDoc
-- [ ] README includes quick start guide with working examples
-- [ ] Performance baseline established for 1K, 10K, 100K nodes
+- [x] All 6 swim lanes implemented and passing tests
+- [x] TypeScript compiles with strict mode, no errors
+- [ ] Unit test coverage >= 80% for each module *(open: The 80% gate covers all files together, not each module.)*
+- [x] Integration tests verify end-to-end Graph class functionality
+- [x] Can create graph, add nodes/edges with schema validation
+- [x] Can query nodes by ID, type, and property filters
+- [x] Can traverse graph following edges in all directions
+- [x] Can find paths between nodes
+- [x] Can export graph to JSON bundle format
+- [ ] Can import graph from JSON bundle with validation *(open: Import checks bundle structure, not properties against schemas.)*
+- [x] All public APIs documented with JSDoc
+- [x] README includes quick start guide with working examples
+- [ ] Performance baseline established for 1K, 10K, 100K nodes *(open: No benchmarks exist.)*
 
 ### Potential Swim Lanes
 
@@ -283,11 +285,11 @@ function validateBundle(bundle: Bundle): ValidationResult;
 **Interface Freeze**: Must freeze before SL-SCHEMA, SL-STORAGE, SL-OPS, SL-BUNDLE, SL-CORE begin
 
 **Acceptance Criteria**:
-- [ ] All core types defined with TypeScript generics
-- [ ] No `any` types in public interfaces
-- [ ] Type exports working correctly
-- [ ] Types compile in strict mode
-- [ ] Type tests validate expected behavior
+- [x] All core types defined with TypeScript generics
+- [x] No `any` types in public interfaces
+- [x] Type exports working correctly
+- [x] Types compile in strict mode
+- [x] Type tests validate expected behavior
 
 ---
 
@@ -311,13 +313,13 @@ function validateBundle(bundle: Bundle): ValidationResult;
 **Interface Freeze**: Before SL-CORE, SL-BUNDLE begin using validation
 
 **Acceptance Criteria**:
-- [ ] Can register schemas for node types
-- [ ] Can register schemas for edge types
-- [ ] Validates nodes against registered schemas
-- [ ] Validates edges against registered schemas
-- [ ] Returns detailed error messages on validation failure
-- [ ] Handles missing schemas gracefully
-- [ ] Tests cover valid/invalid data scenarios
+- [x] Can register schemas for node types
+- [x] Can register schemas for edge types
+- [x] Validates nodes against registered schemas
+- [x] Validates edges against registered schemas
+- [x] Returns detailed error messages on validation failure
+- [x] Handles missing schemas gracefully
+- [x] Tests cover valid/invalid data scenarios
 
 ---
 
@@ -340,14 +342,14 @@ function validateBundle(bundle: Bundle): ValidationResult;
 **Interface Freeze**: Before SL-OPS, SL-BUNDLE, SL-CORE begin using storage
 
 **Acceptance Criteria**:
-- [ ] Storage interface defines all CRUD operations
-- [ ] In-memory storage implements full interface
-- [ ] Can add, get, update, delete nodes
-- [ ] Can add, get, update, delete edges
-- [ ] Can find nodes/edges with filters
-- [ ] Can export/import full graph data
-- [ ] Factory selects correct backend
-- [ ] Tests verify all operations
+- [x] Storage interface defines all CRUD operations
+- [x] In-memory storage implements full interface
+- [x] Can add, get, update, delete nodes
+- [x] Can add, get, update, delete edges
+- [x] Can find nodes/edges with filters
+- [x] Can export/import full graph data
+- [x] Factory selects correct backend
+- [x] Tests verify all operations
 
 ---
 
@@ -371,14 +373,14 @@ function validateBundle(bundle: Bundle): ValidationResult;
 **Interface Freeze**: Before SL-CORE integrates operations
 
 **Acceptance Criteria**:
-- [ ] Can query nodes by ID, type, property filters
-- [ ] Can query edges by source, target, type
-- [ ] Can traverse graph in all directions
-- [ ] Can find neighbors of a node
-- [ ] Can calculate node degree (in, out, total)
-- [ ] Can find paths between nodes (basic BFS/DFS)
-- [ ] Can extract subgraphs
-- [ ] Tests cover various graph structures (linear, tree, cyclic)
+- [x] Can query nodes by ID, type, property filters
+- [x] Can query edges by source, target, type
+- [x] Can traverse graph in all directions
+- [x] Can find neighbors of a node
+- [x] Can calculate node degree (in, out, total)
+- [x] Can find paths between nodes (basic BFS/DFS)
+- [x] Can extract subgraphs
+- [x] Tests cover various graph structures (linear, tree, cyclic)
 
 ---
 
@@ -402,13 +404,13 @@ function validateBundle(bundle: Bundle): ValidationResult;
 **Interface Freeze**: Before SL-CORE integrates import/export
 
 **Acceptance Criteria**:
-- [ ] Can export graph to JSON bundle
-- [ ] Bundle includes nodes, edges, schemas, metadata
-- [ ] Can import graph from JSON bundle
-- [ ] Validates bundle structure before import
-- [ ] Handles version compatibility
-- [ ] Supports partial import/export
-- [ ] Tests verify round-trip serialization
+- [x] Can export graph to JSON bundle
+- [x] Bundle includes nodes, edges, schemas, metadata
+- [x] Can import graph from JSON bundle
+- [x] Validates bundle structure before import
+- [ ] Handles version compatibility *(open: Only format version 1.0.0 is accepted.)*
+- [ ] Supports partial import/export *(open: Schemas, metadata and merge are optional; selecting a subset of nodes or edges is not supported.)*
+- [x] Tests verify round-trip serialization
 
 ---
 
@@ -431,16 +433,16 @@ function validateBundle(bundle: Bundle): ValidationResult;
 **Interface Freeze**: This is the public API - frozen at Phase 1 completion
 
 **Acceptance Criteria**:
-- [ ] Graph class instantiates with storage backend selection
-- [ ] Provides methods for all node operations (add, get, update, delete, find)
-- [ ] Provides methods for all edge operations (add, get, update, delete, find)
-- [ ] Integrates schema registration and validation
-- [ ] Provides query and traversal methods
-- [ ] Provides import/export methods
-- [ ] All methods properly validated and error handling
-- [ ] Integration tests verify complete workflows
-- [ ] API matches example usage in specification
-- [ ] README includes working code examples
+- [x] Graph class instantiates with storage backend selection
+- [ ] Provides methods for all node operations (add, get, update, delete, find) *(open: `Graph` has no update method; `Storage` does.)*
+- [ ] Provides methods for all edge operations (add, get, update, delete, find) *(open: `Graph` has no update method; `Storage` does.)*
+- [x] Integrates schema registration and validation
+- [x] Provides query and traversal methods
+- [x] Provides import/export methods
+- [ ] All methods properly validated and error handling *(open: Relationships are not enforced, and import does not check properties.)*
+- [x] Integration tests verify complete workflows
+- [ ] API matches example usage in specification *(open: The specification example predates the final API. Use `examples/quick-start.ts`.)*
+- [x] README includes working code examples
 
 ---
 
@@ -475,17 +477,17 @@ SL-TYPES (foundation)
 - After SL-STORAGE: SL-OPS || SL-BUNDLE (minimal overlap, different concerns)
 
 ### Open Questions
-- [ ] Should validation be synchronous or async? (AJV supports both)
+- [x] Should validation be synchronous or async? (AJV supports both)
   - **Impact**: API signatures, error handling patterns
-  - **Recommendation**: Start synchronous for simplicity, async in Phase 2 if needed
+  - **Decision**: Synchronous
 
-- [ ] Should Graph class support event emitters for change notifications?
+- [x] Should Graph class support event emitters for change notifications?
   - **Spec says**: Optional feature
-  - **Recommendation**: Defer to Phase 2 to reduce Phase 1 scope
+  - **Decision**: Not in Phase 1
 
-- [ ] What ID generation strategy for nodes/edges?
+- [x] What ID generation strategy for nodes/edges?
   - **Options**: UUID, incremental, user-provided
-  - **Recommendation**: User-provided IDs required (most flexible), add UUID helper in Phase 2
+  - **Decision**: Callers supply IDs
 
 - [ ] Performance threshold for "large graph" definition?
   - **Recommendation**: Establish baseline with 1K, 10K, 100K nodes, document limits
@@ -546,15 +548,15 @@ The following are explicitly **NOT** included in Phase 1 or Phase 2:
 ## Completion Checklist
 
 **Phase 1 Ready for Release When**:
-- [ ] All 6 swim lanes merged to main branch
-- [ ] CI/CD pipeline passing (lint, type-check, test)
-- [ ] Test coverage >= 80% verified
-- [ ] Performance benchmarks documented
-- [ ] API documentation complete (JSDoc)
-- [ ] README with quick start guide published
-- [ ] Example usage verified working
-- [ ] npm package published (if applicable)
-- [ ] Release notes prepared
+- [x] All 6 swim lanes merged to main branch
+- [ ] CI/CD pipeline passing (lint, type-check, test) *(open: There is no lint step.)*
+- [x] Test coverage >= 80% verified
+- [ ] Performance benchmarks documented *(open: No benchmarks exist.)*
+- [x] API documentation complete (JSDoc)
+- [x] README with quick start guide published
+- [x] Example usage verified working
+- [ ] npm package published (if applicable) *(open: Not published.)*
+- [ ] Release notes prepared *(open: `CHANGELOG.md` has an Unreleased section only.)*
 
 **Next Steps After Roadmap Approval**:
 1. Review this roadmap for accuracy and completeness
@@ -565,5 +567,5 @@ The following are explicitly **NOT** included in Phase 1 or Phase 2:
 ---
 
 **Roadmap Version**: 1.0.0
-**Status**: Draft - Awaiting Review
+**Status**: Phase 1 implemented; Phase 2 not started
 **Estimated Duration**: Phase 1 = 6-8 weeks (assuming 1 week per swim lane with parallel work)
