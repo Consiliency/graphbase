@@ -5,7 +5,7 @@
  * @module schema/validator
  */
 
-import Ajv, { type Options } from 'ajv';
+import Ajv, { type MissingRefError, type Options } from 'ajv';
 import addFormats from 'ajv-formats';
 import type { Node, Edge } from '../types/index.js';
 import type { SchemaRegistry } from './registry.js';
@@ -355,7 +355,7 @@ export class Validator {
           return ajv.compile(current);
         } catch (error) {
           const missing =
-            error instanceof Ajv.MissingRefError ? this.findSchemaById(error.missingSchema) : undefined;
+            error instanceof Ajv.MissingRefError ? this.findReferencedSchema(error) : undefined;
           if (!missing || added.has(missing)) {
             throw error;
           }
@@ -371,11 +371,14 @@ export class Validator {
   }
 
   /**
-   * Finds a registered schema by its `$id`. AJV ignores a trailing `#` or `#/`.
+   * Finds the registered schema that AJV could not resolve.
    */
-  private findSchemaById(id: string): SchemaDefinition | undefined {
+  private findReferencedSchema(error: MissingRefError): SchemaDefinition | undefined {
+    // `missingSchema` is percent-encoded, so an `$id` with spaces or accents matches
+    // only `missingRef`. AJV ignores a trailing `#` or `#/` in an `$id`.
+    const ids = [error.missingRef.split('#')[0], error.missingSchema];
     const matches = (schema: SchemaDefinition | undefined): boolean =>
-      typeof schema?.$id === 'string' && schema.$id.replace(/#\/?$/, '') === id;
+      typeof schema?.$id === 'string' && ids.includes(schema.$id.replace(/#\/?$/, ''));
 
     return [
       ...this.registry.listNodeTypes().map((type) => this.registry.getNodeSchema(type)),

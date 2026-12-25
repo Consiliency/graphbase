@@ -1153,6 +1153,42 @@ describe('Schema replacement', () => {
     }
   });
 
+  it.each([
+    'Address',
+    'My Type',
+    'Endereço',
+    'https://example.com/my type.json',
+    'https://example.com/endereço.json#',
+    'https://example.com:443/address.json',
+    'https://example.com',
+    'urn:example:address',
+  ])('resolves a reference to the $id %s', ($id) => {
+    registry.registerNodeSchema('Person', {
+      type: 'object',
+      properties: { home: { $ref: $id } },
+    });
+    registry.registerNodeSchema('Address', {
+      $id,
+      type: 'object',
+      required: ['city'],
+    });
+
+    expect(validator.validateNode(node('Person', { home: { city: 'Oslo' } }))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(node('Person', { home: {} })).errors[0].path).toBe('/home');
+  });
+
+  it('resolves a reference to part of another registered schema', () => {
+    const address = { $id: 'https://example.com/address.json', $defs: { city: { type: 'string' } } };
+    registry.registerNodeSchema('Person', {
+      type: 'object',
+      properties: { city: { $ref: `${address.$id}#/$defs/city` } },
+    });
+    registry.registerNodeSchema('Address', address);
+
+    expect(validator.validateNode(node('Person', { city: 'Oslo' }))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(node('Person', { city: 1 })).errors[0].path).toBe('/city');
+  });
+
   it('stops resolving an $id that is no longer registered', () => {
     const address = { $id: 'https://example.com/v1.json', type: 'object' };
     registry.registerNodeSchema('Address', address);
