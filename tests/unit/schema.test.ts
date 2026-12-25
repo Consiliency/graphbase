@@ -1249,6 +1249,62 @@ describe('Schema replacement', () => {
     ]);
   });
 
+  it('checks property names against a referenced schema', () => {
+    const slug = { $id: 'https://example.com/slug.json', type: 'string', pattern: '^[a-z]+$' };
+    registry.registerNodeSchema('Slug', slug);
+    registry.registerNodeSchema('Tags', { type: 'object', propertyNames: { $ref: slug.$id } });
+
+    expect(validator.validateNode(node('Tags', { abc: 1 }))).toEqual({ valid: true, errors: [] });
+    expect(validator.validateNode(node('Tags', { ABC: 1 })).valid).toBe(false);
+  });
+
+  it('reports a reference to a missing part of a registered schema', () => {
+    const person = { $id: 'https://example.com/person.json', type: 'object' };
+    registry.registerNodeSchema('Person', person);
+    registry.registerNodeSchema('Company', { properties: { home: { $ref: `${person.$id}#/$defs/address` } } });
+
+    for (const properties of [{}, { home: {} }, {}]) {
+      expect(validator.validateNode(node('Company', properties)).errors[0].message).toContain(
+        "can't resolve reference https://example.com/person.json#/$defs/address"
+      );
+    }
+  });
+
+  it.each(['anyOf', 'oneOf'])('does not apply defaults from referenced schemas inside %s', (keyword) => {
+    const withDefaults = new Validator(registry, { useDefaults: true });
+    const method = (kind: string, properties: object) => {
+      const $id = `https://example.com/${kind}.json`;
+      registry.registerNodeSchema(kind, {
+        $id,
+        type: 'object',
+        properties: { kind: { const: kind }, ...properties },
+        required: ['kind'],
+        additionalProperties: false,
+      });
+      return { $ref: $id };
+    };
+    const extra = { type: 'object', properties: { currency: { default: 'USD' } } };
+    registry.registerNodeSchema('Extra', { $id: 'https://example.com/extra.json', ...extra });
+    registry.registerNodeSchema('Payment', {
+      properties: {
+        extra: { $ref: 'https://example.com/extra.json' },
+        method: {
+          [keyword]: [
+            method('card', { currency: { default: 'USD' }, extra: { $ref: 'https://example.com/extra.json' } }),
+            method('bank', { iban: { type: 'string' }, extra: { type: 'object' } }),
+          ],
+        },
+      },
+    });
+
+    const payment = node('Payment', { extra: {}, method: { kind: 'bank', iban: 'x', extra: {} } });
+    expect(withDefaults.validateNode(payment)).toEqual({ valid: true, errors: [] });
+    expect(payment.properties).toEqual({
+      extra: { currency: 'USD' },
+      method: { kind: 'bank', iban: 'x', extra: {} },
+    });
+  });
+
   it('fails every time when a referenced schema cannot compile', () => {
     registry.registerNodeSchema('Broken', { $id: 'https://example.com/broken.json', $ref: 'missing' });
     registry.registerNodeSchema('Person', { properties: { x: { $ref: 'https://example.com/broken.json' } } });

@@ -21,10 +21,12 @@ type CompiledSchema = ReturnType<Ajv['compile']>;
 type KeywordValidator = ReturnType<NonNullable<FuncKeywordDefinition['compile']>>;
 
 /**
- * The target of a reference. `validate` is set once the target has been compiled.
+ * The target of a reference. The validators are set once it has been compiled.
  */
 interface Reference {
   validate?: CompiledSchema;
+  /** For use inside keywords such as `anyOf`, where AJV does not apply defaults */
+  validateWithoutDefaults?: CompiledSchema;
 }
 
 /**
@@ -378,15 +380,19 @@ export class Validator {
       // Compiled later, because schemas can reference each other
       const reference: Reference = {};
       this.references.set(missingRef, reference);
+      const compileTarget = (useDefaults: Options['useDefaults']): CompiledSchema =>
+        missingRef.includes('#')
+          ? this.compileAlone({ $ref: missingRef }, resolve, useDefaults, [target, missingSchema])
+          : this.compileAlone(target, resolve, useDefaults);
       pending.push(() => {
-        reference.validate = missingRef.includes('#')
-          ? this.compileAlone({ $ref: missingRef }, resolve, [target, missingSchema])
-          : this.compileAlone(target, resolve);
+        const { useDefaults } = this.options;
+        reference.validate = compileTarget(useDefaults);
+        reference.validateWithoutDefaults = useDefaults ? compileTarget(false) : reference.validate;
       });
     };
 
     try {
-      const validate = this.compileAlone(schema, resolve);
+      const validate = this.compileAlone(schema, resolve, this.options.useDefaults);
       for (let next = pending.shift(); next; next = pending.shift()) {
         next();
       }
@@ -403,11 +409,13 @@ export class Validator {
    *
    * @param schema - The schema to compile
    * @param resolve - Adds a missing reference to `references`, or throws
+   * @param useDefaults - Whether to apply defaults
    * @param container - A schema that `schema` references part of, and its name
    */
   private compileAlone(
     schema: SchemaDefinition,
     resolve: (error: MissingRefError) => void,
+    useDefaults: Options['useDefaults'],
     container?: [schema: SchemaDefinition, name: string]
   ): CompiledSchema {
     this.ajv.validateSchema(container?.[0] ?? schema, true);
@@ -415,8 +423,12 @@ export class Validator {
 
     for (;;) {
       // Start again each time: an instance keeps unfinished code from a failed attempt
-      const ajv = this.createAjv({ validateSchema: false });
-      ajv.addKeyword({ keyword: REFERENCE_KEYWORD, modifying: true, compile: this.callReference });
+      const ajv = this.createAjv({ validateSchema: false, useDefaults });
+      ajv.addKeyword({
+        keyword: REFERENCE_KEYWORD,
+        compile: (name: string, _parent, { compositeRule }) =>
+          this.callReference(name, Boolean(useDefaults) && !compositeRule),
+      });
       for (const name of names) {
         ajv.addSchema({ [REFERENCE_KEYWORD]: name }, name);
       }
@@ -426,7 +438,12 @@ export class Validator {
       try {
         return ajv.compile(schema);
       } catch (error) {
-        if (!(error instanceof Ajv.MissingRefError) || names.has(error.missingRef)) {
+        if (
+          !(error instanceof Ajv.MissingRefError) ||
+          names.has(error.missingRef) ||
+          // The container has no such part
+          (container && error.missingRef === schema.$ref)
+        ) {
           throw error;
         }
         resolve(error);
@@ -438,16 +455,16 @@ export class Validator {
   /**
    * Creates the function that validates data against a referenced schema.
    */
-  private readonly callReference = (name: string): KeywordValidator => {
+  private callReference(name: string, applyDefaults: boolean): KeywordValidator {
     const reference = this.references.get(name)!;
     const call: KeywordValidator = (data, context) => {
-      const validate = reference.validate!;
+      const validate = (applyDefaults ? reference.validate : reference.validateWithoutDefaults)!;
       const valid = validate(data, context);
       call.errors = validate.errors ?? undefined;
       return valid;
     };
     return call;
-  };
+  }
 
   /**
    * Finds a registered schema by its `$id`, in the normalized form AJV reports.

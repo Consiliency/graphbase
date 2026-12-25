@@ -18,7 +18,8 @@
 - Importing schemas now takes effect at once. Types that had already been
   validated kept their old rules.
 - Replacing a schema that has the same `$id`, or editing and re-registering the
-  same schema object, now works.
+  same schema object, now works. Registering a schema recompiles every type on
+  its next use, so register schemas before adding data.
 - A schema can reference another registered schema by `$id`, whichever type is
   validated first, and picks up a replacement of that schema. An `$id` that is
   only embedded in another type's schema no longer resolves on its own. It did if
