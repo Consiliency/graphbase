@@ -7,7 +7,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Graph } from '../../src/core/Graph.js';
-import { BundleImportError, type Bundle } from '../../src/bundle/index.js';
+import { BUNDLE_VERSION, BundleImportError, type Bundle } from '../../src/bundle/index.js';
 import type { Node, Edge, Relationship, NodeFilter, EdgeFilter } from '../../src/types/index.js';
 import { ValidationError, type SchemaDefinition } from '../../src/schema/index.js';
 import type { TraverseOptions, FindPathOptions } from '../../src/operations/index.js';
@@ -694,6 +694,45 @@ describe('Graph', () => {
       it('should throw for non-existent nodes', () => {
         expect(() => graph.findPath('non-existent', 'A')).toThrow();
         expect(() => graph.findPath('A', 'non-existent')).toThrow();
+      });
+    });
+
+    describe('neighbors, degree and subgraph', () => {
+      // A -> B twice, C -> A, and A -> A
+      beforeEach(() => {
+        graph = new Graph();
+        for (const id of ['A', 'B', 'C']) {
+          graph.addNode({ id, type: 'Node', properties: { tags: [id] } });
+        }
+        ['AB', 'AB', 'CA', 'AA'].forEach(([source, target], i) => {
+          graph.addEdge({ id: `e${i}`, type: 'LINK', source, target, properties: {} });
+        });
+      });
+
+      it.each([
+        [undefined, ['A', 'B'], 3],
+        [TraverseDirection.Outgoing, ['A', 'B'], 3],
+        [TraverseDirection.Incoming, ['A', 'C'], 2],
+        [TraverseDirection.Both, ['A', 'B', 'C'], 5],
+      ])('should find neighbors and count edges in direction %s', (direction, neighbors, degree) => {
+        expect(graph.neighbors('A', direction).sort()).toEqual(neighbors);
+        expect(graph.degree('A', direction)).toBe(degree);
+      });
+
+      it('should throw if the node does not exist', () => {
+        expect(() => graph.neighbors('Z')).toThrow('Node not found: Z');
+        expect(() => graph.degree('Z')).toThrow('Node not found: Z');
+      });
+
+      it('should copy part of the graph so that it can be imported', () => {
+        const part = graph.subgraph(['A', 'B', 'Z']);
+        (part.nodes[0].properties.tags as string[]).push('changed');
+        const other = new Graph();
+        other.import({ version: BUNDLE_VERSION, ...part });
+
+        expect(other.findNodes().map((n) => n.id)).toEqual(['A', 'B']);
+        expect(other.findEdges().map((e) => e.id)).toEqual(['e0', 'e1', 'e3']);
+        expect(graph.getNode('A')?.properties).toEqual({ tags: ['A'] });
       });
     });
   });

@@ -409,7 +409,7 @@ function validateBundle(bundle: Bundle): ValidationResult;
 - [x] Can import graph from JSON bundle
 - [x] Validates bundle structure before import
 - [ ] Handles version compatibility *(open: Only format version 1.0.0 is accepted.)*
-- [ ] Supports partial import/export *(open: Schemas, metadata and merge are optional; selecting a subset of nodes or edges is not supported.)*
+- [x] Supports partial import/export (schemas, metadata and merge are optional; `Graph.subgraph` with a `version` is a bundle of some of the nodes)
 - [x] Tests verify round-trip serialization
 
 ---

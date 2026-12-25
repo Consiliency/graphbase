@@ -13,8 +13,8 @@
  *
  * All types use TypeScript generics to ensure type safety while maintaining flexibility.
  *
- * `Graph.addNode` and `Graph.addEdge` need a type alias here: an `interface` is not
- * assignable to `Record<string, unknown>`.
+ * The add and update methods of `Graph` need a type alias here: an `interface` is
+ * not assignable to `Record<string, unknown>`.
  *
  * @example
  * ```typescript
