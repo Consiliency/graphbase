@@ -1084,6 +1084,7 @@ describe('Schema replacement', () => {
     expect(validator.validateNode(node('P')).valid).toBe(true);
 
     schema.required = ['name'];
+    registry.registerNodeSchema('P', schema);
     validator.clearCache();
 
     expect(validator.validateNode(node('P')).valid).toBe(false);

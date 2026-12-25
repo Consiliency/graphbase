@@ -1047,7 +1047,9 @@ describe('Bundle defect regressions', () => {
     storage.addNode(node('old'));
     const bundle: Bundle = { version: '1.0.0', nodes: [], edges: [edge('e', 'old', 'missing')] };
 
-    expect(() => importBundle(storage, bundle, { merge: true })).toThrow(BundleImportError);
+    expect(() => importBundle(storage, bundle, { merge: true })).toThrow(
+      new BundleImportError('Bundle validation failed: Edge references non-existent target node: missing', 'edges[0].target')
+    );
     expect(storage.edgeCount()).toBe(0);
   });
 

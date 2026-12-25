@@ -9,7 +9,7 @@
  * interface is frozen (see `roadmaps/_SPINE.md` S1). Keep it isolated so the
  * swap is a one-file change.
  *
- * Scope: object key ordering only. Array element order is meaningful and is
+ * Scope: object key ordering and `toJSON` conversion. Array element order is meaningful and is
  * preserved; callers are responsible for sorting domain arrays (nodes, edges)
  * with explicit comparators before canonicalization.
  *

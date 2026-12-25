@@ -56,7 +56,7 @@ export interface ExportOptions {
  * 1. Collects all nodes from storage and sorts them by `id`
  * 2. Collects all edges from storage and sorts them by `(source, type, target, id)`
  * 3. Optionally includes schemas from the registry, sorted by type key
- * 4. Includes caller-supplied metadata verbatim (no wall-clock injected)
+ * 4. Includes caller-supplied metadata (no wall-clock injected)
  * 5. Recursively canonicalizes all object-key ordering (including nested
  *    property and schema shapes)
  *
@@ -108,7 +108,7 @@ export function exportBundle(storage: Storage, options: ExportOptions = {}): Bun
     }
   }
 
-  // Include caller-supplied metadata verbatim. No wall-clock timestamp is
+  // Include caller-supplied metadata. No wall-clock timestamp is
   // injected: the hashed envelope must not depend on when it was produced.
   if (metadata) {
     bundle.metadata = { ...metadata };

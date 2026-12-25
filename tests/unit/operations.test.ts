@@ -499,10 +499,12 @@ describe('Graph Operations', () => {
       const copy = result.nodes[0].properties as typeof properties;
       expect(copy.cyclic.self).toBe(copy.cyclic);
       (copy.cyclic.tags as string[]).push('changed');
+      (copy.cyclic.nested as { list: { n: number }[] }).list[0].n = 2;
       copy.when.setTime(1);
       (result.edges[0].properties.tags as string[]).push('changed');
 
       expect(cyclic.tags).toEqual(['x']);
+      expect(cyclic.nested).toEqual({ list: [{ n: 1 }] });
       expect(properties.when.getTime()).toBe(0);
       expect(store.getEdge('e')?.properties).toEqual({ tags: ['x'] });
     });

@@ -943,6 +943,17 @@ describe('Graph import with schemas', () => {
     expect(graph.import(bundle(content), { skipValidation: true }).nodesImported).toBe(1);
   });
 
+  it.each([false, true])('merge import links to existing nodes (strict: %s)', (strictValidation) => {
+    const graph = new Graph({ strictValidation });
+    graph.registerSchema('P', loose);
+    graph.registerEdgeSchema('K', loose);
+    graph.addNode(item('a'));
+
+    graph.import(bundle({ nodes: [item('b')], edges: [{ ...link({}), source: 'b' }] }), { merge: true });
+
+    expect(graph.findPath('b', 'a')).toEqual(['b', 'a']);
+  });
+
   it('strict import checks structure before properties', () => {
     const graph = new Graph({ strictValidation: true });
     const broken = bundle({ nodes: [null] as unknown as Bundle['nodes'] });

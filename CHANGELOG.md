@@ -25,8 +25,8 @@
   lost. Other such values were exported as their raw fields. Stored bundles and
   hashes that contain any of them will differ.
 - With `merge: true`, bundle edges can reference nodes already in the graph.
-- `subgraph` ignores repeated IDs and no longer shares nested arrays, objects or
-  dates with the stored graph.
+- `subgraph` ignores repeated IDs and no longer shares nested arrays, plain
+  objects or dates with the stored graph.
 - Any failure to add a node during import is now reported as `BundleImportError`,
   as edge failures already were. With validation skipped, so are missing `nodes`
   or `edges` arrays.
