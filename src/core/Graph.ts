@@ -459,8 +459,8 @@ export class Graph {
    */
   registerSchema(nodeType: string, schema: SchemaDefinition): void {
     this.schemaRegistry.registerNodeSchema(nodeType, schema);
-    // Clear validator cache for this type
-    this.validator.clearCacheForType(nodeType, 'node');
+    // Other schemas may reference this one, so recompile them all
+    this.validator.clearCache();
   }
 
   /**
@@ -482,8 +482,8 @@ export class Graph {
    */
   registerEdgeSchema(edgeType: string, schema: SchemaDefinition): void {
     this.schemaRegistry.registerEdgeSchema(edgeType, schema);
-    // Clear validator cache for this type
-    this.validator.clearCacheForType(edgeType, 'edge');
+    // Other schemas may reference this one, so recompile them all
+    this.validator.clearCache();
   }
 
   /**

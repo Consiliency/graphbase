@@ -72,6 +72,11 @@ export class Validator {
   private readonly edgeValidators: Map<string, ReturnType<Ajv['compile']>>;
 
   /**
+   * IDs of AJV's own meta-schemas, which registered schemas must not replace.
+   */
+  private readonly reservedIds: Set<string>;
+
+  /**
    * Creates a new Validator.
    *
    * @param registry - The schema registry to use for lookups
@@ -116,6 +121,8 @@ export class Validator {
     if (this.options.validateFormats) {
       addFormats(this.ajv);
     }
+
+    this.reservedIds = new Set([...Object.keys(this.ajv.schemas), ...Object.keys(this.ajv.refs)]);
 
     // Initialize validator caches
     this.nodeValidators = new Map();
@@ -341,7 +348,7 @@ export class Validator {
     ];
 
     for (const schema of schemas) {
-      if (typeof schema?.$id !== 'string' || schema.$id === '') {
+      if (typeof schema?.$id !== 'string' || schema.$id === '' || this.isReserved(schema)) {
         continue;
       }
       try {
@@ -358,9 +365,14 @@ export class Validator {
    * this, a replacement with the same `$id` is refused and an edited object is stale.
    */
   private forgetSchema(schema: SchemaDefinition): void {
-    if (typeof schema === 'object') {
+    if (typeof schema === 'object' && !this.isReserved(schema)) {
       this.ajv.removeSchema(schema);
     }
+  }
+
+  private isReserved(schema: SchemaDefinition): boolean {
+    // AJV ignores a trailing "#" or "#/" in IDs
+    return typeof schema.$id === 'string' && this.reservedIds.has(schema.$id.replace(/#\/?$/, ''));
   }
 
   /**
@@ -400,6 +412,10 @@ export class Validator {
 
   /**
    * Clears the cache for a specific type.
+   *
+   * @remarks
+   * Types whose schemas reference this one keep their compiled copy. Use
+   * {@link clearCache} if any do.
    *
    * @param type - The type name to clear
    * @param kind - Whether to clear 'node', 'edge', or 'both'

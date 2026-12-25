@@ -1123,4 +1123,13 @@ describe('Schema replacement', () => {
     validator.clearCache();
     expect(validator.validateNode(node('Person', { home: { city: 'Oslo' } })).valid).toBe(false);
   });
+
+  it("does not let a schema replace AJV's own meta-schema", () => {
+    registry.registerNodeSchema('Slip', { $id: 'http://json-schema.org/draft-07/schema#', type: 'object' });
+    registry.registerNodeSchema('P', strictSchema);
+
+    validator.validateNode(node('Slip'));
+
+    expect(validator.validateNode(node('P', { name: 'A' }))).toEqual({ valid: true, errors: [] });
+  });
 });

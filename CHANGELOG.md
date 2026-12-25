@@ -19,7 +19,7 @@
 - Replacing a schema that has the same `$id`, or editing and re-registering the
   same schema object, now works.
 - A schema can reference another registered schema by `$id`, whichever type is
-  validated first.
+  validated first, and picks up a replacement of that schema.
 - Export now writes values with a `toJSON` method, such as dates, as
   `JSON.stringify` does. Dates were exported as `{}`, so their contents were
   lost. Other such values were exported as their raw fields. Stored bundles and

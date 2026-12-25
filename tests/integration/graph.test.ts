@@ -990,4 +990,23 @@ describe('Graph import with schemas', () => {
     const invalid = bundle({ nodes: [item('c', { home: {} }, 'Person')] });
     expect(() => graph.import(invalid, { merge: true })).toThrow('/home');
   });
+
+  it.each(['import', 'registerSchema'])('%s applies a replaced schema to types that reference it', (route) => {
+    const address = { $id: 'https://example.com/address.json', type: 'object' };
+    const stricter = { ...address, required: ['city'] };
+    const graph = new Graph({ strictValidation: true });
+    graph.registerSchema('Address', address);
+    graph.registerSchema('Person', { type: 'object', properties: { home: { $ref: address.$id } } });
+    graph.addNode(item('z', {}, 'Address'));
+    graph.addNode(item('a', { home: {} }, 'Person'));
+
+    if (route === 'import') {
+      graph.import(bundle({ schemas: { nodes: { Address: stricter } } }), { importSchemas: true, merge: true });
+    } else {
+      graph.registerSchema('Address', stricter);
+    }
+
+    expect(() => graph.addNode(item('b', { home: {} }, 'Person'))).toThrow('Validation failed');
+    graph.addNode(item('c', { home: { city: 'Oslo' } }, 'Person'));
+  });
 });

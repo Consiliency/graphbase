@@ -105,28 +105,34 @@ function copyProperties(properties: Record<string, unknown>): Record<string, unk
     if (copies.has(value)) {
       return copies.get(value);
     }
-    if (Array.isArray(value)) {
+    const prototype = Object.getPrototypeOf(value) as object | null;
+    if (prototype === Date.prototype) {
+      const date = new Date(value as Date);
+      copies.set(value, date);
+      return date;
+    }
+    if (Array.isArray(value) && prototype === Array.prototype) {
       const items: unknown[] = [];
       copies.set(value, items);
-      for (const item of value) {
-        items.push(copy(item));
-      }
+      items.length = value.length;
+      value.forEach((item, index) => {
+        items[index] = copy(item);
+      });
       return items;
     }
-    const prototype: unknown = Object.getPrototypeOf(value);
-    if (prototype === Date.prototype) {
-      return new Date(value as Date);
-    }
-    return prototype === Object.prototype || prototype === null ? copyObject(value) : value;
+    return prototype === Object.prototype || prototype === null ? copyObject(value, prototype) : value;
   };
 
-  const copyObject = (value: object): Record<string, unknown> => {
-    const result: Record<string, unknown> = {};
+  const copyObject = (value: object, prototype: object | null): Record<string, unknown> => {
+    const result = Object.create(prototype) as Record<string, unknown>;
     copies.set(value, result);
-    for (const [key, item] of Object.entries(value)) {
+    for (const key of Reflect.ownKeys(value)) {
+      if (!Object.prototype.propertyIsEnumerable.call(value, key)) {
+        continue;
+      }
       // Plain assignment would lose a key named __proto__
       Object.defineProperty(result, key, {
-        value: copy(item),
+        value: copy((value as Record<PropertyKey, unknown>)[key]),
         enumerable: true,
         writable: true,
         configurable: true,
@@ -135,5 +141,5 @@ function copyProperties(properties: Record<string, unknown>): Record<string, unk
     return result;
   };
 
-  return copyObject(properties);
+  return copyObject(properties, Object.prototype);
 }

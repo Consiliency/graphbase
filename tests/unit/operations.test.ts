@@ -447,6 +447,31 @@ describe('Graph Operations', () => {
       expect(subgraph(store, ['b', 'a', 'b']).nodes.map((n) => n.id)).toEqual(['b', 'a']);
     });
 
+    it('keeps the shape of unusual nested values', () => {
+      class Tags extends Array<string> {}
+      const symbol = Symbol('s');
+      const shared = new Date(0);
+      const properties = {
+        bare: Object.assign(Object.create(null) as object, { n: 1 }),
+        tags: Tags.from(['x']),
+        sparse: [1, , 3],
+        dates: [shared, shared],
+        [symbol]: 'kept',
+      };
+      const store = new MemoryStorage();
+      store.addNode({ id: 'a', type: 'T', properties });
+
+      const copy = subgraph(store, ['a']).nodes[0].properties as typeof properties;
+
+      expect(Object.getPrototypeOf(copy.bare)).toBeNull();
+      expect(copy.tags).toBe(properties.tags);
+      expect(1 in copy.sparse).toBe(false);
+      expect(copy.sparse).toHaveLength(3);
+      expect(copy.dates[0]).toBe(copy.dates[1]);
+      expect(copy.dates[0]).not.toBe(shared);
+      expect(copy[symbol]).toBe('kept');
+    });
+
     it('copies nested values without sharing them with storage', () => {
       class Stamp extends Date {}
       class Money {
