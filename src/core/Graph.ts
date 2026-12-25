@@ -666,7 +666,8 @@ export class Graph {
    *
    * @param nodeId - The node ID
    * @param direction - Which edges to follow (default: outgoing)
-   * @returns Array of node IDs without repeats
+   * @returns Array of node IDs without repeats. A node with an edge to itself is
+   * its own neighbor
    * @throws Error if the node doesn't exist
    *
    * @example
@@ -729,9 +730,11 @@ export class Graph {
    * @returns The copied nodes and edges
    *
    * @remarks
-   * Add a `version` to use the result as a bundle, as in the example. It has no
-   * schemas. Convert dates and other values with a `toJSON` method first if the
-   * bundle must match what `export()` writes.
+   * Class instances in properties are shared, not copied.
+   *
+   * Add a `version` to import the result as a bundle, as in the example. It has no
+   * schemas, and it is not in the canonical form that `export()` writes. For that,
+   * import it into a new graph and export that graph.
    *
    * @example
    * ```typescript
