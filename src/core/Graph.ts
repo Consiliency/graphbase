@@ -43,6 +43,7 @@ export interface GraphOptions {
 
   /**
    * When true, validates string formats (email, date, uri, etc.).
+   * Takes effect only with `strictValidation`.
    * @default false
    */
   validateFormats?: boolean;
@@ -102,7 +103,8 @@ export interface ImportOptions {
   importSchemas?: boolean;
 
   /**
-   * Merge with existing data instead of replacing.
+   * Merge with existing data instead of replacing. Edges in the bundle may then
+   * reference nodes already in the graph.
    * @default false
    */
   merge?: boolean;
@@ -624,7 +626,7 @@ export class Graph {
    * @param bundle - The bundle to import
    * @param options - Import options
    * @returns Import result with counts
-   * @throws Error if import fails
+   * @throws BundleImportError if import fails
    *
    * @example
    * ```typescript

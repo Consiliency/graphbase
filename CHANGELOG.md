@@ -11,6 +11,18 @@
   for objects with this key should regenerate those values: earlier versions
   could omit the key from serialized output.
 
+- Export now writes values with a `toJSON` method, such as dates, as
+  `JSON.stringify` does. Dates were exported as `{}`, so their contents were
+  lost. Other such values were exported as their raw fields. Stored bundles and
+  hashes that contain any of them will differ.
+- With `merge: true`, bundle edges can reference nodes already in the graph.
+- `subgraph` ignores repeated IDs and no longer shares nested arrays, plain
+  objects or dates with the stored graph.
+- Any failure to add a node during import is now reported as `BundleImportError`,
+  as edge failures already were. With validation skipped, so are missing `nodes`
+  or `edges` arrays.
+- A schema for a type named `__proto__` is no longer lost on export.
+
 ### Documentation
 
 - Replaced the README Quick Start, which did not compile or run, and added it as

@@ -113,6 +113,21 @@ export interface BundleValidationResult {
  * ```
  */
 export function validateBundle(bundle: unknown): BundleValidationResult {
+  return validateBundleAgainst(bundle, () => false);
+}
+
+/**
+ * Validates a bundle whose edges may also reference nodes outside it.
+ *
+ * @param bundle - The bundle to validate
+ * @param isExistingNode - Whether an ID belongs to a node outside the bundle
+ *
+ * @internal
+ */
+export function validateBundleAgainst(
+  bundle: unknown,
+  isExistingNode: (id: string) => boolean
+): BundleValidationResult {
   const errors: BundleValidationError[] = [];
   const warnings: BundleValidationWarning[] = [];
 
@@ -307,7 +322,7 @@ export function validateBundle(bundle: unknown): BundleValidationResult {
           path: `${edgePath}.source`,
           message: 'Edge source must be a string',
         });
-      } else if (!nodeIds.has(edgeObj.source)) {
+      } else if (!nodeIds.has(edgeObj.source) && !isExistingNode(edgeObj.source)) {
         errors.push({
           path: `${edgePath}.source`,
           message: `Edge references non-existent source node: ${edgeObj.source}`,
@@ -325,7 +340,7 @@ export function validateBundle(bundle: unknown): BundleValidationResult {
           path: `${edgePath}.target`,
           message: 'Edge target must be a string',
         });
-      } else if (!nodeIds.has(edgeObj.target)) {
+      } else if (!nodeIds.has(edgeObj.target) && !isExistingNode(edgeObj.target)) {
         errors.push({
           path: `${edgePath}.target`,
           message: `Edge references non-existent target node: ${edgeObj.target}`,

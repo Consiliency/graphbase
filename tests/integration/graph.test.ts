@@ -876,3 +876,21 @@ describe('Graph', () => {
     });
   });
 });
+
+describe('Graph merge import', () => {
+  it('links to nodes already in the graph', () => {
+    const graph = new Graph();
+    graph.addNode({ id: 'a', type: 'P', properties: {} });
+
+    graph.import(
+      {
+        version: '1.0.0',
+        nodes: [{ id: 'b', type: 'P', properties: {} }],
+        edges: [{ id: 'e', type: 'K', source: 'b', target: 'a', properties: {} }],
+      },
+      { merge: true }
+    );
+
+    expect(graph.findPath('b', 'a')).toEqual(['b', 'a']);
+  });
+});

@@ -439,6 +439,83 @@ describe('Graph Operations', () => {
   // ============================================================
 
   describe('subgraph()', () => {
+    it('returns each node once when IDs repeat', () => {
+      const store = new MemoryStorage();
+      store.addNode({ id: 'b', type: 'T', properties: {} });
+      store.addNode({ id: 'a', type: 'T', properties: {} });
+
+      expect(subgraph(store, ['b', 'a', 'b']).nodes.map((n) => n.id)).toEqual(['b', 'a']);
+    });
+
+    it('treats missing properties as empty', () => {
+      const store = new MemoryStorage();
+      store.addNode({ id: 'a', type: 'T' } as unknown as Node);
+
+      expect(subgraph(store, ['a']).nodes[0].properties).toEqual({});
+    });
+
+    it('keeps the shape of unusual nested values', () => {
+      class Tags extends Array<string> {}
+      const symbol = Symbol('s');
+      const shared = new Date(0);
+      const properties = {
+        bare: Object.assign(Object.create(null) as object, { n: 1 }),
+        tags: Tags.from(['x']),
+        sparse: [1, , 3],
+        dates: [shared, shared],
+        [symbol]: 'kept',
+      };
+      const store = new MemoryStorage();
+      store.addNode({ id: 'a', type: 'T', properties });
+
+      const copy = subgraph(store, ['a']).nodes[0].properties as typeof properties;
+
+      expect(Object.getPrototypeOf(copy.bare)).toBeNull();
+      expect(copy.tags).toBe(properties.tags);
+      expect(1 in copy.sparse).toBe(false);
+      expect(copy.sparse).toHaveLength(3);
+      expect(copy.dates[0]).toBe(copy.dates[1]);
+      expect(copy.dates[0]).not.toBe(shared);
+      expect(copy[symbol]).toBe('kept');
+    });
+
+    it('copies nested values without sharing them with storage', () => {
+      class Stamp extends Date {}
+      class Money {
+        constructor(readonly amount: number) {}
+      }
+      const cyclic: Record<string, unknown> = { tags: ['x'], nested: { list: [{ n: 1 }] } };
+      cyclic.self = cyclic;
+      const properties = {
+        cyclic,
+        when: new Date(0),
+        price: new Money(5),
+        stamp: new Stamp(0),
+        proto: JSON.parse('{"__proto__":{"n":1}}') as unknown,
+      };
+      const store = new MemoryStorage();
+      store.addNode({ id: 'a', type: 'T', properties });
+      store.addEdge({ id: 'e', type: 'E', source: 'a', target: 'a', properties: { tags: ['x'] } });
+
+      const result = subgraph(store, ['a']);
+      expect(result.nodes[0].properties).toEqual(properties);
+      expect(Object.keys(result.nodes[0].properties.proto as object)).toEqual(['__proto__']);
+      expect(result.nodes[0].properties.price).toBe(properties.price);
+      expect(result.nodes[0].properties.stamp).toBe(properties.stamp);
+
+      const copy = result.nodes[0].properties as typeof properties;
+      expect(copy.cyclic.self).toBe(copy.cyclic);
+      (copy.cyclic.tags as string[]).push('changed');
+      (copy.cyclic.nested as { list: { n: number }[] }).list[0].n = 2;
+      copy.when.setTime(1);
+      (result.edges[0].properties.tags as string[]).push('changed');
+
+      expect(cyclic.tags).toEqual(['x']);
+      expect(cyclic.nested).toEqual({ list: [{ n: 1 }] });
+      expect(properties.when.getTime()).toBe(0);
+      expect(store.getEdge('e')?.properties).toEqual({ tags: ['x'] });
+    });
+
     it('should extract induced subgraph with nodes, connecting edges, and properties', () => {
       const sub = subgraph(storage, ['A', 'B']);
       expect(sub.nodes).toHaveLength(2);

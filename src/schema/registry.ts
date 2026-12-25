@@ -148,7 +148,7 @@ export class SchemaRegistry {
    * @example
    * ```typescript
    * if (registry.hasNodeSchema('Person')) {
-   *   // Schema exists, validation will be applied
+   *   // Schema exists
    * }
    * ```
    */
@@ -165,7 +165,7 @@ export class SchemaRegistry {
    * @example
    * ```typescript
    * if (registry.hasEdgeSchema('KNOWS')) {
-   *   // Schema exists, validation will be applied
+   *   // Schema exists
    * }
    * ```
    */

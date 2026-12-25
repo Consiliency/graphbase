@@ -6,7 +6,7 @@
  */
 
 import type { Storage } from '../storage/index.js';
-import type { SchemaRegistry } from '../schema/index.js';
+import type { SchemaDefinition, SchemaRegistry } from '../schema/index.js';
 import type { Node, Edge } from '../types/index.js';
 import type { Bundle, BundleMetadata, BundleSchemas } from './format.js';
 import { BUNDLE_VERSION } from './format.js';
@@ -56,7 +56,7 @@ export interface ExportOptions {
  * 1. Collects all nodes from storage and sorts them by `id`
  * 2. Collects all edges from storage and sorts them by `(source, type, target, id)`
  * 3. Optionally includes schemas from the registry, sorted by type key
- * 4. Includes caller-supplied metadata verbatim (no wall-clock injected)
+ * 4. Includes caller-supplied metadata (no wall-clock injected)
  * 5. Recursively canonicalizes all object-key ordering (including nested
  *    property and schema shapes)
  *
@@ -108,7 +108,7 @@ export function exportBundle(storage: Storage, options: ExportOptions = {}): Bun
     }
   }
 
-  // Include caller-supplied metadata verbatim. No wall-clock timestamp is
+  // Include caller-supplied metadata. No wall-clock timestamp is
   // injected: the hashed envelope must not depend on when it was produced.
   if (metadata) {
     bundle.metadata = { ...metadata };
@@ -184,25 +184,31 @@ function exportSchemas(registry: SchemaRegistry): BundleSchemas | undefined {
 
   // Export node schemas
   if (nodeTypes.length > 0) {
-    schemas.nodes = {};
-    for (const type of nodeTypes) {
-      const schema = registry.getNodeSchema(type);
-      if (schema) {
-        schemas.nodes[type] = schema;
-      }
-    }
+    schemas.nodes = collectSchemas(nodeTypes, (type) => registry.getNodeSchema(type));
   }
 
   // Export edge schemas
   if (edgeTypes.length > 0) {
-    schemas.edges = {};
-    for (const type of edgeTypes) {
-      const schema = registry.getEdgeSchema(type);
-      if (schema) {
-        schemas.edges[type] = schema;
-      }
-    }
+    schemas.edges = collectSchemas(edgeTypes, (type) => registry.getEdgeSchema(type));
   }
 
   return schemas;
+}
+
+/**
+ * Builds a type-to-schema map. `Object.fromEntries` keeps a type named
+ * `__proto__` as an ordinary key, which plain assignment would lose.
+ *
+ * @internal
+ */
+function collectSchemas(
+  types: string[],
+  getSchema: (type: string) => SchemaDefinition | undefined
+): Record<string, SchemaDefinition> {
+  return Object.fromEntries(
+    types.flatMap((type) => {
+      const schema = getSchema(type);
+      return schema ? [[type, schema] as const] : [];
+    })
+  );
 }

@@ -20,7 +20,7 @@ Perfect for applications that need to model interconnected data such as knowledg
 
 ## Installation
 
-GraphBase is not published to npm. Build a package from this repository and install the file:
+GraphBase is not published to npm. With Node 20.19+ or 22.12+, build a package from this repository and install the file:
 
 ```bash
 npm ci
@@ -30,6 +30,8 @@ npm install /path/to/graphbase-0.1.0.tgz
 ```
 
 ## Quick Start
+
+This is an ES module: use a `.ts` or `.mjs` file, or `"type": "module"`. In CommonJS, load the class with `const { Graph } = require('graphbase')`.
 
 ```typescript
 import { Graph } from 'graphbase';
@@ -75,7 +77,7 @@ const bundle = graph.export({ includeSchemas: true });
 console.log({ people: people.length, friends, reachable, path, version: bundle.version });
 ```
 
-By default (`strictValidation: false`), `addNode` and `addEdge` do not check properties against schemas. `import()` checks the structure of a bundle, not its properties.
+By default (`strictValidation: false`), `addNode` and `addEdge` do not check properties against schemas. `import()` checks the structure of a bundle, not its properties. Formats such as `email` are checked only with both `strictValidation` and `validateFormats` set to `true`.
 
 ## Use Cases
 
@@ -96,7 +98,8 @@ By default (`strictValidation: false`), `addNode` and `addEdge` do not check pro
 **Phase 1 core functionality is complete.** Known limits:
 - Data lives in memory only.
 - There is no performance baseline. Each traversal step scans every edge, so measure before using large graphs.
-- Relationship constraints are recorded but not enforced.
+- Relationship constraints are recorded but not enforced, and exports leave them out.
+- `Graph` has no update method.
 
 See the [roadmap](specs/ROADMAP.md) for the status of each Phase 1 criterion.
 

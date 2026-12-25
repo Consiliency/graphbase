@@ -521,7 +521,7 @@ SL-TYPES (foundation)
 
 ## Appendix: Technical Debt Addressed
 
-**Current Debt**: None - greenfield project
+**Debt at the start**: None - greenfield project
 
 **Preventive Measures**:
 - TypeScript strict mode from day one
