@@ -11,15 +11,33 @@
   for objects with this key should regenerate those values: earlier versions
   could omit the key from serialized output.
 
+- A graph with `strictValidation` now checks bundle properties on `import()`,
+  before changing any data. Bundles with invalid properties, or with a type that
+  has no schema or one that cannot compile, were accepted before and are now
+  rejected. `skipValidation: true` skips this and the structure checks.
+- Importing schemas now takes effect at once. Types that had already been
+  validated kept their old rules.
+- Replacing a schema that has the same `$id`, or editing and re-registering the
+  same schema object, now works. Registering a schema recompiles every type on
+  its next use, so register schemas before adding data.
+- A schema can reference another registered schema by `$id`, whichever type is
+  validated first, and picks up a replacement of that schema. An `$id` that is
+  only embedded in another type's schema no longer resolves on its own. It did if
+  that type was validated first. Reference it through the registered schema, as in
+  `https://example.com/person.json#/$defs/address`. Nor can `$schema` name
+  another registered schema.
+- A schema that fails its own check, such as one with an unsupported `$schema`, now
+  fails every time. Only the first validation failed before.
 - Export now writes values with a `toJSON` method, such as dates, as
   `JSON.stringify` does. Dates were exported as `{}`, so their contents were
   lost. Other such values were exported as their raw fields. Stored bundles and
-  hashes that contain any of them will differ.
+  hashes that contain any of them will differ. Schemas checked on import see the
+  exported form, so store and describe a date as a string.
 - With `merge: true`, bundle edges can reference nodes already in the graph.
 - `subgraph` ignores repeated IDs and no longer shares nested arrays, plain
   objects or dates with the stored graph.
 - Any failure to add a node during import is now reported as `BundleImportError`,
-  as edge failures already were. With validation skipped, so are missing `nodes`
+  as most edge failures already were. With validation skipped, so are missing `nodes`
   or `edges` arrays.
 - A schema for a type named `__proto__` is no longer lost on export.
 
@@ -30,7 +48,7 @@
   against the built package.
 - Corrected installation, validation and relationship documentation:
   properties are checked only with `strictValidation: true`, and relationships
-  are recorded but not enforced. Behavior is unchanged.
+  are recorded but not enforced.
 - Updated the roadmap to show which Phase 1 criteria are still open.
 
 ### Security
