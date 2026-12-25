@@ -1099,6 +1099,16 @@ describe('Schema replacement', () => {
     expect(validator.validateNode(node('P', { name: 'A' })).valid).toBe(true);
   });
 
+  it('fails every time for an unsupported $schema', () => {
+    registry.registerNodeSchema('P', { ...strictSchema, $schema: 'https://json-schema.org/draft/2020-12/schema' });
+
+    for (let i = 0; i < 2; i++) {
+      const { valid, errors } = validator.validateNode(node('P', { name: 'A' }));
+      expect(valid).toBe(false);
+      expect(errors[0].message).toContain('no schema with key or ref');
+    }
+  });
+
   it('lets two types use separate copies of a schema with the same $id', () => {
     registry.registerNodeSchema('A', { ...strictSchema });
     registry.registerNodeSchema('B', { ...strictSchema });

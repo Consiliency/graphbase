@@ -9,8 +9,8 @@
  * - A type classifier (type) for schema validation and queries
  * - A properties object containing domain-specific data
  *
- * `Graph.addNode` and `Graph.addEdge` need a type alias here: an `interface` is not
- * assignable to `Record<string, unknown>`.
+ * The add and update methods of `Graph` need a type alias here: an `interface` is
+ * not assignable to `Record<string, unknown>`.
  *
  * @example
  * ```typescript
@@ -85,6 +85,7 @@ export interface NodeFilter {
   /**
    * Filter by property values.
    * Only nodes with matching property values are returned.
+   * Values are compared with `===`, so arrays and objects match only by reference.
    */
   properties?: Record<string, unknown>;
 }
