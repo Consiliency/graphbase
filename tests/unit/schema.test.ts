@@ -559,6 +559,7 @@ describe('Error Classes', () => {
     expect(error.name).toBe('ValidationError');
     expect(error.message).toBe('Validation failed');
     expect(error.errors).toEqual(errors);
+    expect(error.errors).toHaveLength(2);
     expect(error.entityId).toBe('person-123');
     expect(error.entityType).toBe('Person');
   });
@@ -913,6 +914,9 @@ describe('ValidationError Advanced', () => {
         'node-1',
         'Type'
       );
+
+      expect(error.entityId).toBe('node-1');
+      expect(error.entityType).toBe('Type');
 
       const detailed = error.toDetailedString();
 
