@@ -74,12 +74,40 @@ describe('Graph Operations', () => {
       expect(nodes).toHaveLength(1);
       expect(nodes[0].id).toBe('B');
     });
+
+    it('should return empty array when no nodes match', () => {
+      const nodes = findNodes(storage, { type: 'NonExistent' });
+      expect(nodes).toHaveLength(0);
+    });
   });
 
   describe('findEdges()', () => {
+    it('should filter edges by source and target', () => {
+      const edges = findEdges(storage, { source: 'A', target: 'B' });
+      expect(edges).toHaveLength(1);
+      expect(edges[0].type).toBe('KNOWS');
+    });
+
+    it('should filter edges by properties', () => {
+      const edges = findEdges(storage, { properties: { since: 2020 } });
+      expect(edges).toHaveLength(1);
+      expect(edges[0].id).toBe('e1');
+    });
+
     it('should combine multiple filter criteria with AND', () => {
       const edges = findEdges(storage, { type: 'KNOWS', source: 'B' });
       expect(edges).toHaveLength(2);
+    });
+
+    it('should return empty array when no edges match', () => {
+      const edges = findEdges(storage, { type: 'MARRIED_TO' });
+      expect(edges).toHaveLength(0);
+    });
+
+    it('should filter edges by id', () => {
+      const edges = findEdges(storage, { id: 'e1' });
+      expect(edges).toHaveLength(1);
+      expect(edges[0].type).toBe('KNOWS');
     });
   });
 
