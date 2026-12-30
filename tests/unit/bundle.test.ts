@@ -395,6 +395,15 @@ describe('Bundle module', () => {
       expect(result.errors).toContainEqual({ path: expectedPath, message: expectedMessage });
     });
 
+    it('should report every missing field of a node that has only an id', () => {
+      const result = validateBundle({ version: '1.0.0', nodes: [{ id: 'n1' }], edges: [] });
+      expect(result.valid).toBe(false);
+      expect(result.errors).toEqual([
+        { path: 'nodes[0].type', message: 'Node is missing required field: type' },
+        { path: 'nodes[0].properties', message: 'Node is missing required field: properties' },
+      ]);
+    });
+
     it('should detect duplicate node IDs', () => {
       const bundle: Bundle = {
         version: '1.0.0',
@@ -511,20 +520,6 @@ describe('Bundle module', () => {
 
       const result = validateBundle(bundle);
       expect(result.valid).toBe(true);
-    });
-
-    it('should provide detailed error information', () => {
-      const bundle = {
-        version: '1.0.0',
-        nodes: [{ id: 'n1' }], // missing type and properties
-        edges: [],
-      } as unknown as Bundle;
-
-      const result = validateBundle(bundle);
-      expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-      expect(result.errors[0]).toHaveProperty('path');
-      expect(result.errors[0]).toHaveProperty('message');
     });
   });
 
