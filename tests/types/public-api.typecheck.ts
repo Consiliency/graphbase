@@ -8,7 +8,7 @@
  * - tests/unit/schema.test.ts (2 ValidationResult literal cases)
  */
 
-import { BUNDLE_VERSION } from 'graphbase';
+import { BUNDLE_VERSION, TraverseDirection } from 'graphbase';
 import type {
   Bundle,
   BundleMetadata,
@@ -189,6 +189,19 @@ graph.updateNode({ id: 'p1', type: 'Person' });
 graph.updateNode<HeterogeneousPerson>({ id: 'p1', type: 'Person', properties: {} });
 // @ts-expect-error updateEdge requires target
 graph.updateEdge({ id: 'e1', type: 'WROTE', source: 'p1', properties: {} });
+
+// --- Graph.neighbors, Graph.degree & Graph.subgraph ---
+const partialBundle: Bundle = { version: BUNDLE_VERSION, ...graph.subgraph(['p1']) };
+graph.neighbors('p1', TraverseDirection.Both);
+
+type _GraphNeighborhoodChecks = [
+  Assert<IsExact<Parameters<Graph['neighbors']>, [nodeId: string, direction?: TraverseDirection]>>,
+  Assert<IsExact<Parameters<Graph['degree']>, [nodeId: string, direction?: TraverseDirection]>>,
+  Assert<IsExact<Parameters<Graph['subgraph']>, [nodeIds: string[]]>>,
+  Assert<IsExact<ReturnType<Graph['neighbors']>, string[]>>,
+  Assert<IsExact<ReturnType<Graph['degree']>, number>>,
+  Assert<IsExact<ReturnType<Graph['subgraph']>, GraphData>>,
+];
 
 // --- NodeFilter & EdgeFilter ---
 const nodeFilters: NodeFilter[] = [
